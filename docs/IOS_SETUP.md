@@ -16,7 +16,7 @@ iOS project configuration and the native pieces Android had in Kotlin.
 | Speech (Needl Voice, voice assistant) | `SpeechBridge` in Swift (`ios/Runner/AppDelegate.swift`) implements the same `vocle/speech` channel as Android: live recognition with partial results, level meter, pause detection, colleague-name hints, file transcription, on-device recognition when supported, text-to-speech, mic / speech permission, open Settings |
 | Network | HTTPS only in release; `NSAllowsLocalNetworking` for a laptop backend during development |
 | Other | `ITSAppUsesNonExemptEncryption = NO` (standard TLS only); `url_launcher` schemes (tel, sms, mailto, https, whatsapp) |
-| CI | `.github/workflows/vocle-ios-build.yml`: on macOS 15 with Flutter 3.29.3 — analyze, `pod install`, unsigned release build for iPhone, Simulator build uploaded as an artifact |
+| CI | `docs/ci/vocle-ios-build.yml` (move to `.github/workflows/` to enable — needs a GitHub token with the `workflow` scope): on macOS 15 with Flutter 3.29.3 — analyze, `pod install`, unsigned release build for iPhone, Simulator build uploaded as an artifact |
 
 Already iOS-ready (no change needed): MSG91 sign-in (pure Dart HTTP), SMS code
 autofill (iOS one-time-code field; the Android SMS reader is skipped), all other
