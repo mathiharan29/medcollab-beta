@@ -49,7 +49,15 @@ jobs:
 
       - name: CocoaPods
         working-directory: medcollab-app/ios
-        run: pod install --repo-update
+        # The CocoaPods CDN is occasionally unreachable from hosted runners
+        # (DNS failures): retry before failing the build.
+        run: |
+          for attempt in 1 2 3 4; do
+            pod install --repo-update && exit 0
+            echo "pod install failed (attempt $attempt) - retrying in 30s"
+            sleep 30
+          done
+          exit 1
 
       - name: Build for iPhone (release, unsigned)
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
