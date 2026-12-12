@@ -74,7 +74,7 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
                       color: Colors.white,
                     ),
                   )
-                : const Text(
+                : Text(
                     'Done',
                     style: TextStyle(
                       color: AppColors.tealPrimary,

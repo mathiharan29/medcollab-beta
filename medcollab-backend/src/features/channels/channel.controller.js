@@ -68,21 +68,20 @@ const getSpaceChannels = asyncHandler(async (req, res) => {
  */
 const getChannelById = asyncHandler(async (req, res) => {
   const { resolveChannelAccessById } = require('../../utils/channelAccess');
-  const access = await resolveChannelAccessById(
-    req.params.id,
-    req.user._id,
-    res,
-    { allowArchived: true }
-  );
+  // The full (populated) channel is read together with the access check and
+  // only returned once access is confirmed.
+  const [access, loaded] = await Promise.all([
+    resolveChannelAccessById(req.params.id, req.user._id, res, { allowArchived: true }),
+    Channel.findById(req.params.id)
+      .populate({
+        path: 'pinnedMessages.messageId',
+        populate: { path: 'senderId', select: 'name displayTitle role avatarUrl' },
+      })
+      .populate('members', 'name displayTitle role avatarUrl speciality department institution availability')
+      .lean(),
+  ]);
   if (!access) return;
-
-  let channel = await Channel.findById(req.params.id)
-    .populate({
-      path: 'pinnedMessages.messageId',
-      populate: { path: 'senderId', select: 'name displayTitle role avatarUrl' },
-    })
-    .populate('members', 'name displayTitle role avatarUrl speciality department institution availability')
-    .lean();
+  let channel = loaded;
 
   if (!channel) return respond.notFound(res, 'Channel not found');
 
@@ -91,9 +90,13 @@ const getChannelById = asyncHandler(async (req, res) => {
   }
 
   // Pinned bar and preview follow this user's delete-for-me / clear chat.
+  // Independent (one rewrites pins, the other lastMessage): run together.
   const { personalizePinned, personalizeLastMessages } = require('../../utils/personalLastMessage');
-  channel = await personalizePinned(channel, req.user._id);
-  [channel] = await personalizeLastMessages([channel], req.user._id);
+  const [pinned, [withLast]] = await Promise.all([
+    personalizePinned(channel, req.user._id),
+    personalizeLastMessages([channel], req.user._id),
+  ]);
+  channel = { ...pinned, lastMessage: withLast.lastMessage };
 
   return respond.ok(res, 'Channel fetched', { channel });
 });
@@ -253,16 +256,22 @@ const getMyDMs = asyncHandler(async (req, res) => {
     members: req.user._id,
     isArchived: false,
   })
-    .populate(
-      'members',
-      'name displayTitle role speciality avatarUrl availability lastSeenAt'
-    )
     .sort({ 'lastMessage.sentAt': -1, updatedAt: -1 })
     .lean();
 
+  // Member profiles and this viewer's previews are independent: load both at
+  // once (previews only rewrite lastMessage).
   const { personalizeLastMessages } = require('../../utils/personalLastMessage');
-  const personal = await personalizeLastMessages(channels, req.user._id);
-  const enriched = personal.map((ch) => enrichDM(ch, req.user._id));
+  const [populated, personal] = await Promise.all([
+    Channel.populate(channels.map((c) => ({ ...c })), {
+      path: 'members',
+      select: 'name displayTitle role speciality avatarUrl availability lastSeenAt',
+    }),
+    personalizeLastMessages(channels, req.user._id),
+  ]);
+  const enriched = populated.map((ch, i) =>
+    enrichDM({ ...ch, lastMessage: personal[i].lastMessage }, req.user._id)
+  );
   return respond.ok(res, 'DMs fetched', { channels: enriched });
 });
 

@@ -130,7 +130,10 @@ const startServer = async () => {
      * 3. Close MongoDB connection
      * 4. Exit process
      */
-    const gracefulShutdown = async (signal) => {
+    // exitCode: 0 for a requested stop (SIGTERM/SIGINT); 1 for a fault, so
+    // Railway's ON_FAILURE restart policy brings the service back up. Exiting
+    // 0 after a fault left the API down with nothing to restart it.
+    const gracefulShutdown = async (signal, exitCode = 0) => {
       logger.info(`${signal} received — starting graceful shutdown`);
 
       // Stop accepting new HTTP connections
@@ -142,7 +145,7 @@ const startServer = async () => {
           await mongoose.connection.close();
           await connectDB.stopMemoryServer?.();
           logger.info('MongoDB connection closed');
-          process.exit(0);
+          process.exit(exitCode);
         } catch (err) {
           logger.error('Error during shutdown:', err.message);
           process.exit(1);
@@ -167,7 +170,7 @@ const startServer = async () => {
       // In production, crash and let Railway restart the service
       // (better than running in an unknown state)
       if (NODE_ENV === 'production') {
-        gracefulShutdown('unhandledRejection');
+        gracefulShutdown('unhandledRejection', 1);
       }
     });
 

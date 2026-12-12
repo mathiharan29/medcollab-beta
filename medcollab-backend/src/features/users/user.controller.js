@@ -49,10 +49,10 @@ const avatarPublicIdFromUrl = (rawUrl, userId) => {
  * Return the full authenticated user profile
  */
 const getMe = asyncHandler(async (req, res) => {
-  // req.user is already attached by protect middleware
-  // Re-fetch to get the latest data (availability may have changed via socket)
-  const user = await User.findById(req.user._id);
-  return respond.ok(res, 'Profile fetched', { user: user.toPublicProfile() });
+  // req.user was read live from the database by `protect` at the start of
+  // THIS request (availability included), so it is already the latest data.
+  // The second read here cost a full round trip on every app start.
+  return respond.ok(res, 'Profile fetched', { user: req.user.toPublicProfile() });
 });
 
 /**

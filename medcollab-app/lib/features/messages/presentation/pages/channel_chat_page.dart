@@ -320,7 +320,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
             final entry = _pinnedMessages[index];
             final text = entry.message.displayText.trim();
             return ListTile(
-              leading: const Icon(Icons.push_pin, color: AppColors.tealDark),
+              leading: Icon(Icons.push_pin, color: AppColors.tealDark),
               title: Text(
                 text.isEmpty ? 'Pinned message' : text,
                 maxLines: 2,
@@ -785,7 +785,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
               elevation: 0,
               scrolledUnderElevation: 0,
               leading: IconButton(
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_back_ios_new_rounded,
                   size: 18,
                   color: AppColors.tealPrimary,
@@ -887,7 +887,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                 IconButton(
                   key: const Key('open-needl-voice'),
                   tooltip: 'Needl Voice',
-                  icon: const Icon(Icons.graphic_eq_rounded, color: AppColors.tealPrimary),
+                  icon: Icon(Icons.graphic_eq_rounded, color: AppColors.tealPrimary),
                   onPressed: () => context.push(
                     AppRoutes.needlVoicePath(widget.channelId),
                     extra: NeedlVoiceArgs(title: title, subtitle: subtitle),
@@ -1613,7 +1613,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                           widget.spaceId!.isNotEmpty) ...[
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.groups_outlined,
                             color: AppColors.tealDark,
                           ),
@@ -1628,7 +1628,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                         ),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
+                          leading: Icon(
                             Icons.people_outline,
                             color: AppColors.tealDark,
                           ),
@@ -1642,7 +1642,7 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                         ),
                       ],
                     ],
-                    const TabBar(
+                    TabBar(
                       labelColor: AppColors.tealDark,
                       tabs: [
                         Tab(text: 'Media'),

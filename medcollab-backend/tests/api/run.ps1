@@ -18,6 +18,10 @@ foreach ($s in $Suites) {
   $t = 0
   while ($t -lt 90) { try { Invoke-WebRequest "http://127.0.0.1:$Port/health" -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 2; $t += 2 } }
   "== $s"
+  # The backend's (local, in-memory) database, for suites that change data
+  # from outside the API process (live-user-state: VOCLE-811 shape).
+  $m = Select-String -Path $log -Pattern '\[e2e\] mongo (\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
+  $env:VOCLE_MONGO_URI = if ($m) { $m.Matches[0].Groups[1].Value } else { '' }
   & $Node (Join-Path $here "$s.test.mjs")
   if ($LASTEXITCODE -ne 0) { $failed++ }
   Stop-Process -Id $proc.Id -Force

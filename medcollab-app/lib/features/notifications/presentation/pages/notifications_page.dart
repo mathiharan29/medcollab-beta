@@ -32,7 +32,11 @@ class NotificationsPage extends StatelessWidget {
   }
 }
 
-class _NotificationsView extends StatelessWidget {
+/// Beta 12-12 (item 4): a swipe on Alerts moves between its filters
+/// (All → Mentions → Channels → Handoffs), like Messages and Handoffs do,
+/// instead of jumping to the next main page. Swiping again from the first /
+/// last filter continues to the neighbouring main page.
+class _NotificationsView extends StatefulWidget {
   const _NotificationsView();
 
   static const _visibleFilters = [
@@ -41,6 +45,86 @@ class _NotificationsView extends StatelessWidget {
     NotificationFilter.channels,
     NotificationFilter.handoffs,
   ];
+
+  @override
+  State<_NotificationsView> createState() => _NotificationsViewState();
+}
+
+class _NotificationsViewState extends State<_NotificationsView> {
+  static const _visibleFilters = _NotificationsView._visibleFilters;
+  late final PageController _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = context.read<NotificationsCubit>().state.filter;
+    _pages = PageController(initialPage: _indexOf(current));
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  int _indexOf(NotificationFilter f) {
+    final i = _visibleFilters.indexOf(f);
+    return i < 0 ? 0 : i;
+  }
+
+  void _selectFilter(NotificationFilter f) {
+    context.read<NotificationsCubit>().setFilter(f);
+    if (_pages.hasClients && (_pages.page?.round() ?? -1) != _indexOf(f)) {
+      _pages.animateToPage(
+        _indexOf(f),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Widget _alertList(BuildContext context, NotificationsState state, NotificationFilter filter) {
+    final items = state.visibleFor(filter);
+    if (items.isEmpty) {
+      return const AppEmptyState(
+        icon: Icons.notifications_none_outlined,
+        title: 'All caught up',
+        subtitle: 'Mentions, replies, handoffs, and invites appear here.',
+      );
+    }
+    final sections = _groupByDay(items);
+    return RefreshIndicator(
+      onRefresh: () => context.read<NotificationsCubit>().load(),
+      child: ListView.builder(
+        key: PageStorageKey('alerts-${filter.name}'),
+        padding: const EdgeInsets.fromLTRB(
+          AppGaps.screenH,
+          4,
+          AppGaps.screenH,
+          AppGaps.sectionGap,
+        ),
+        itemCount: sections.length,
+        itemBuilder: (context, index) {
+          final section = sections[index];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(top: index == 0 ? 0 : 16, bottom: 8),
+                child: Text(section.label, style: AppTextStyles.sectionLabel),
+              ),
+              ...section.items.map(
+                (g) => Padding(
+                  padding: const EdgeInsets.only(bottom: AppGaps.itemGap + 2),
+                  child: _AlertTile(group: g),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,13 +161,23 @@ class _NotificationsView extends StatelessWidget {
                         return const SizedBox.shrink();
                       }
                       return TextButton(
+                        key: const Key('alerts-mark-all-read'),
+                        style: TextButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          minimumSize: const Size(0, 34),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          backgroundColor: AppColors.tealTint,
+                          foregroundColor: AppColors.tealDark,
+                        ),
                         onPressed: () =>
                             context.read<NotificationsCubit>().markAllRead(),
                         child: Text(
                           'Mark all read',
                           style: AppTextStyles.caption.copyWith(
+                            fontSize: 13,
                             color: AppColors.tealDark,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       );
@@ -93,7 +187,7 @@ class _NotificationsView extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: 40,
+              height: 44,
               child: BlocBuilder<NotificationsCubit, NotificationsState>(
                 buildWhen: (p, n) => p.filter != n.filter,
                 builder: (context, state) {
@@ -105,10 +199,10 @@ class _NotificationsView extends StatelessWidget {
                     children: [
                       for (final f in _visibleFilters) ...[
                         _FilterPill(
+                          key: Key('alerts-filter-${f.name}'),
                           label: _filterLabel(f),
                           selected: state.filter == f,
-                          onTap: () =>
-                              context.read<NotificationsCubit>().setFilter(f),
+                          onTap: () => _selectFilter(f),
                         ),
                         const SizedBox(width: 8),
                       ],
@@ -125,55 +219,15 @@ class _NotificationsView extends StatelessWidget {
                   if (state.error != null) {
                     return Center(child: ErrorBanner(message: state.error!));
                   }
-                  final items = state.visible;
-                  if (items.isEmpty) {
-                    return const AppEmptyState(
-                      icon: Icons.notifications_none_outlined,
-                      title: 'All caught up',
-                      subtitle:
-                          'Mentions, replies, handoffs, and invites appear here.',
-                    );
-                  }
-
-                  final sections = _groupByDay(items);
-                  return RefreshIndicator(
-                    onRefresh: () =>
-                        context.read<NotificationsCubit>().load(),
-                    child: ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppGaps.screenH,
-                        4,
-                        AppGaps.screenH,
-                        AppGaps.sectionGap,
-                      ),
-                      itemCount: sections.length,
-                      itemBuilder: (context, index) {
-                        final section = sections[index];
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: EdgeInsets.only(
-                                top: index == 0 ? 0 : 16,
-                                bottom: 8,
-                              ),
-                              child: Text(
-                                section.label,
-                                style: AppTextStyles.sectionLabel,
-                              ),
-                            ),
-                            ...section.items.map(
-                              (g) => Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: AppGaps.itemGap + 2,
-                                ),
-                                child: _AlertTile(group: g),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                  return PageView.builder(
+                    key: const Key('alerts-filter-pages'),
+                    controller: _pages,
+                    itemCount: _visibleFilters.length,
+                    onPageChanged: (i) => context
+                        .read<NotificationsCubit>()
+                        .setFilter(_visibleFilters[i]),
+                    itemBuilder: (context, i) =>
+                        _alertList(context, state, _visibleFilters[i]),
                   );
                 },
               ),
@@ -225,6 +279,7 @@ class _AlertSection {
 
 class _FilterPill extends StatelessWidget {
   const _FilterPill({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -234,29 +289,45 @@ class _FilterPill extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  // Beta 12-12 (item 3): the horizontal list stretched every pill to the
+  // strip's full height with top-padded text (labels sat high) and a 0.5 px
+  // outline that rendered unevenly. Now a fixed-height stadium shape, label
+  // centred, a crisp 1 px outline, and the same pill used for every filter.
+  static const double height = 34;
+
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? AppColors.actionFill
-          : AppColors.surfaceCard,
-      borderRadius: AppRadius.pill,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.pill,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.pill,
-            border: selected
-                ? null
-                : Border.all(color: AppColors.borderDefault, width: 0.5),
-          ),
-          child: Text(
-            label,
-            style: AppTextStyles.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              color: selected ? AppColors.textOnDark : AppColors.textMuted,
+    final shape = StadiumBorder(
+      side: selected
+          ? BorderSide.none
+          : BorderSide(color: AppColors.borderDefault),
+    );
+    return Center(
+      child: SizedBox(
+        height: height,
+        child: Material(
+          color: selected ? AppColors.actionFill : AppColors.surfaceCard,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: shape,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: AppTextStyles.caption.copyWith(
+                    fontSize: 13,
+                    height: 1.2,
+                    letterSpacing: 0.1,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? AppColors.textOnDark : AppColors.textSecondary,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

@@ -29,6 +29,9 @@ const User = require('../features/users/user.model');
 const { respond } = require('../utils/apiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 const logger = require('../utils/logger');
+const { background } = require('../utils/background');
+
+const LAST_SEEN_EVERY_MS = 60 * 1000;
 
 /**
  * Core authentication middleware
@@ -43,6 +46,13 @@ const protect = asyncHandler(async (req, res, next) => {
   }
 
   const token = authHeader.split(' ')[1];
+
+  // Already authenticated earlier in THIS request with THIS token: nested
+  // routers both apply `protect` (e.g. /api/channels runs it, finds no route,
+  // then /api/channels/:id/messages runs it again), which read the account
+  // twice — a full database round trip wasted on every message call. Same
+  // request object, so the account state is the one just read live.
+  if (req.user && req.authenticatedToken === token) return next();
 
   // 2. Verify JWT signature and expiry
   let decoded;
@@ -59,7 +69,11 @@ const protect = asyncHandler(async (req, res, next) => {
     return respond.unauthorized(res, 'Authentication failed');
   }
 
-  // 3. Fetch the user — confirms account still exists
+  // 3. Fetch the user — confirms account still exists. Read live on EVERY
+  //    request on purpose: a deactivation or deletion made anywhere (admin
+  //    API, a script, the database console) must apply to the very next call
+  //    (security case VOCLE-811). An in-process cache was tried in beta 12-12
+  //    and rejected for that reason.
   const user = await User.findById(decoded.userId).select('-fcmTokens');
 
   if (!user) {
@@ -72,9 +86,15 @@ const protect = asyncHandler(async (req, res, next) => {
 
   // 4. Attach user to request — all downstream middleware and controllers can use this
   req.user = user;
+  req.authenticatedToken = token;
 
-  // 5. Update lastSeenAt asynchronously — don't await, don't block the request
-  User.findByIdAndUpdate(user._id, { lastSeenAt: new Date() }).exec();
+  // 5. Update lastSeenAt in the background — never blocks the request, never
+  //    throws (see utils/background), and at most once a minute per user: a
+  //    chat screen makes several calls a second, each would be another write.
+  const now = Date.now();
+  if (!user.lastSeenAt || now - new Date(user.lastSeenAt).getTime() > LAST_SEEN_EVERY_MS) {
+    background(User.updateOne({ _id: user._id }, { lastSeenAt: new Date(now) }), 'lastSeenAt');
+  }
 
   next();
 });

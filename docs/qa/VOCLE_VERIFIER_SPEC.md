@@ -1,0 +1,148 @@
+# Vocle Verifier & Test Specification
+
+| | |
+|---|---|
+| **Version** | **1.0.0** |
+| **Date** | 2026-12-12 |
+| **For** | Sriram (QA / verifiers) |
+| **From** | Sanjay (app + server), beta round 12-12 |
+| **Applies to** | `master` after the 12-12 commit (app 1.0.0+37) and the iOS branch `feature/ios-support` |
+| **Status** | Draft for review — Sriram owns the verifiers, the catalog baseline and the decision ledger |
+
+## Versioning of this document
+
+Semantic versioning, one entry per change in the [Changelog](#changelog):
+
+- **MAJOR** — a contract the verifiers assert changes or disappears (an endpoint, a response field, a frozen catalog row, an expected behaviour).
+- **MINOR** — new behaviour or new proposed cases; existing assertions stay valid.
+- **PATCH** — wording, run instructions, typo fixes.
+
+Keep this file in `docs/qa/`; never rewrite history — add a version, describe what changed and why.
+
+---
+
+## 1. Run instructions (as verified on 2026-12-12)
+
+### 1.1 Prerequisites
+
+| Tool | Version | Why / note |
+|---|---|---|
+| Node.js | 22.20 – 24 | all JS suites (`engines` in `tests/performance`) |
+| git | **≥ 2.22** | `validate-foundation.mjs` uses `git branch --show-current` (Flutter's bundled MinGit 2.15 fails) |
+| Python | 3.11+ (real interpreter) | `tests/developer-workflow` unittest, `scripts/test_vocle.py`, reporting test #37, security-environment pytest. On Windows the `python` command may be the Microsoft Store stub — install Python or use `py -3` |
+| Flutter | **3.29.3** | app tests; newer Flutter (3.47) breaks the build/tests |
+| MongoDB binaries | cached by `mongodb-memory-server` | set `MONGOMS_DOWNLOAD_DIR` to reuse the cache |
+| Docker (Linux) | any | `vocle-data-security` runs MongoDB + runner in `--network none` containers |
+| Android emulator / device | API 34–35 | device journeys, digital audio |
+| macOS + Xcode 16 | — | iOS build (branch `feature/ios-support`, CI workflow `vocle-ios-build.yml`) |
+
+### 1.2 Commands
+
+| Suite | Command (from repo root unless noted) | 2026-12-12 result |
+|---|---|---|
+| Functional catalog — validate | `node tests/functional-regression/scripts/validate-catalog.mjs` | **FAIL** — "Original 187 catalog rows changed" (see F1). Everything else in the catalog passes |
+| Functional catalog — contracts | `cd tests/functional-regression && npm run contracts` | 23/23 pass |
+| Functional catalog — backend | `VOCLE_TARGET_DIR=<repo> VOCLE_OUTPUT_DIR=<out> VOCLE_SCOPE=backend-all MONGOMS_DOWNLOAD_DIR=<cache> TZ=UTC node tests/functional-regression/scripts/run-backend.mjs` | see the v37 report (FR-NDL-10 needs a product decision, unchanged) |
+| One module / case | `VOCLE_RUN_ID=<24 chars> VOCLE_CASE_IDS=FR-AUTH-07 node suites/auth.mjs` (in `tests/functional-regression`) | used for re-runs |
+| Flutter functional + unit | `cd medcollab-app && flutter test` | 315/315 |
+| API suites (local backend per suite) | `powershell -File medcollab-backend/tests/api/run.ps1` | all pass (6 suites incl. new `live-user-state`) |
+| Push routing unit | `node --test medcollab-backend/tests/api/push-routing.unit.mjs` | 3/3 |
+| Security — manifest | `cd medcollab-backend && node scripts/security-manifest-check.js` | pass (691 cases, 626 unchanged, 65 appended) |
+| Security — media | `node scripts/security-media/check.js && node scripts/security-media/self-test.js` | pass |
+| Security — data (offline parts) | `node scripts/security-data/check.js && node scripts/security-data/self-test.js` | pass; full run needs Docker (§1.1) |
+| Security — Cloudinary | `node scripts/security-cloudinary/{check,self-test,transport-test}.js` | pass (transport-test crashed before the fix, F4); `guard.js` needs the dedicated test cloud — correctly refuses without it |
+| Reporting | `node --test tests/reporting/report.test.mjs tests/reporting/workflow-adapters.test.mjs` | 36/37 — #37 needs a real Python (F5) |
+| Coverage policy | `node tests/developer-workflow/coverage-policy.mjs $(git rev-parse <base>)` | needs the **full 40-char SHA** (F6); requires `.github/regression-coverage.json` for app changes (added) |
+| Performance (PR #2, phase 01) | `cd tests/performance && npm ci && npm run validate:static` | harness: pass. foundation: pass on its own branch with git ≥ 2.22; stale vs master (F3) |
+| Latency profile (new) | `cd medcollab-backend && PERF_DELAYS=115,30 node tests/perf/latency-profile.mjs` (add `PERF_TRACE=/messages` for a per-command timeline) | numbers in `docs/FIX_CHECKLIST_2026-12-12.md` |
+
+---
+
+## 2. Findings and actions
+
+| # | Finding | Severity | Owner / action |
+|---|---|---|---|
+| **F1** | `validate-catalog` has failed on `master` since `459c7a7` (beta 11-26): the frozen hash of the original 187 rows changed. Only **4 fields in 3 rows** differ, all approved product decisions: `FR-SOC-01.actions/expected` (several emojis per user), `FR-NOT-01.expected` (push still sent while viewing), `FR-LINK-01.expected` (forward = server-side copy). No other row changed (checked byte-for-byte in UTF-8). | High (CI red) | **Sriram**: review the 3 rows; if accepted, set `contracts/catalog-baseline.json` `casesSha256` to `66cc84c953226358826983599b9ff1778aadcd7ba3001aa9a565c185ee8bf81a` and record the re-baseline in `contracts/decisions.md`. (Changing a verifier's pinned baseline is the verifier owner's call, so this was not done by the app side.) |
+| **F2** | The catalog size (313) and derived counts are hard-coded in ~10 places: `validate-catalog.mjs`, `ci-contracts.mjs`, `feature-registry.json`, `workflow.test.mjs`, `migration.test.mjs`, `report.test.mjs`, `vocle-functional-regression.yml`, `FEATURE-REGRESSION*.md`, `tests/reporting/README.md`. Adding one case means editing all of them, so new behaviour cannot be registered by the app side without touching frozen verifier files. | Medium | **Sriram**: derive counts from `catalog.json` + one manifest (`expectedCounts.json`) and keep the hash freeze only for rows that must never change. Then the coverage policy's "newly registered testcase" path becomes usable. |
+| **F3** | Performance suite (PR #2, `testing/vocle-performance-scale`) is pinned to source `4c01dc2` (26 Oct): **33 of its 62 pinned source files changed** on master (messages, handoffs, notifications, socket, users, spaces, channels, media, workflows, lockfiles). `validate-foundation.mjs` also asserts the branch name `testing/vocle-performance-scale` and uses `git branch --show-current` (git ≥ 2.22). | Medium | **Sriram**: re-snapshot sources/route map against current master before phase 02; use `git rev-parse --abbrev-ref HEAD` (works on old git) and accept the merge target branch. The new `latency-profile.mjs` gives baseline numbers for the thresholds marked `BASELINE_REQUIRED`. |
+| **F4** | `security-cloudinary/transport-test.js` passed all 79 checks and then **crashed the process**: an un-awaited `User.findByIdAndUpdate(...).exec()` in the media controller failed with no DB. Same pattern in 4 more places; on the server an unhandled rejection shut it down with **exit 0**, which Railway's `ON_FAILURE` policy does not restart. | High (app bug) | **Fixed** (app side): `utils/background.js`, fault exit code 1, restart retries 10. Suggest a verifier: kill the DB mid-request and assert the API process stays up. |
+| **F5** | Reporting test #37 and the developer-QA / security-environment checks call `python`; on Windows that can be the Store stub, failing with "Python was not found". | Low | **Sriram**: resolve the interpreter via `VOCLE_PYTHON` env or `py -3` on win32; skip with an explicit `BLOCKED` (not `FAIL`) when absent. |
+| **F6** | `coverage-policy.mjs <sha>` rejects a short SHA with "Exact base SHA required". | Low | Accept any ref and resolve with `git rev-parse`, or print the hint. |
+| **F7** | `VOCLE-811` ("HTTP authentication consults live user state") caught a proposed speed change: an in-process user cache would have kept a deactivated account working for up to 30 s, because the case deactivates from **another process**. The cache was dropped. | Info (good catch) | Keep VOCLE-811 exactly as is. Proposed functional twin: `FR-AUTH-08` (§3). |
+| **F8** | `lastSeenAt` is now written at most **once per minute** per user (was every API call). | Info | Any verifier asserting `lastSeenAt` moves on every request must allow 60 s granularity. Presence (online/offline) is unchanged (socket based). |
+
+---
+
+## 3. Proposed new catalog cases (ready to register)
+
+These behaviours are implemented and tested on the app side under the labels shown. They are **not** in `catalog.json` because of F2. Register them with real IDs when F2 is resolved; rename the labels in the listed tests at the same time.
+
+| Proposed ID | Title and actions | Expected result | Tier/priority | Implemented in |
+|---|---|---|---|---|
+| FR-AUTH-08 | Several calls as B; deactivate B through admin; call again; reactivate; edit profile and read back | 401 "deactivated" on the very next call; reactivation and edits visible immediately; never a cached account | B/P0 | `medcollab-backend/tests/api/live-user-state.test.mjs` (cross-process DB write — VOCLE-811 shape); suite code below |
+| FR-NAV-06 | One long swipe from a middle inner tab; swipe back; deliberate swipe from the first/last inner tab | A swipe stops at the next inner option, never runs on into the next main page; only a swipe that **starts** on the first/last option (≥ 56 px pull) moves to the neighbouring main page | F/P1 | `medcollab-app/test/functional_regression/tab_history_test.dart` ("proposed NAV-06") — fails on the pre-12-12 shell |
+| FR-NAV-07 | Access token within 30 s of expiry / expired; hosting edge answers 404 "Application not found" | Login renewed before the request (no 401 round trip); edge/fallback responses show "Vocle server is unavailable right now. Please try again in a few minutes." | F/P1 | `medcollab-app/test/beta_1212_test.dart` ("proposed NAV-07") |
+| FR-NOT-07 | Alerts: tap each filter pill; swipe left/right on the list; Home and Alerts open together | One swipeable page per filter synced with the pills; pills one fixed height with centred labels; first page shared by Home and Alerts (one request) | F/P1 | `beta_1212_test.dart` ("proposed NOT-07") |
+| FR-PRO-06 | Appearance: choose each colour theme, then Vocle teal | Accent tokens used by screens follow the palette; teal restores the original colours | F/P2 | `beta_1212_test.dart` ("proposed PRO-06") |
+
+`FR-AUTH-08` for `suites/auth.mjs` (uses the existing `restartBackend` pattern from `suites/admin.mjs`):
+
+```js
+{
+  id: 'FR-AUTH-08', module: 'AUTH',
+  run: async ({ identity, request, restartBackend }) => {
+    const admin = await identity('A');
+    const doctor = await identity('B');
+    await restartBackend({ ADMIN_USER_IDS: admin.userId });
+    for (let i = 0; i < 3; i++) assert.equal((await request('/api/users/me', { token: doctor.token })).data.user._id, doctor.userId);
+    await request(`/api/admin/users/${doctor.userId}/deactivate`, { method: 'PUT', token: admin.token, body: { active: false } });
+    const blocked = await request('/api/users/me', { token: doctor.token, expectedStatus: 401 });
+    assert.match(blocked.payload.message, /deactivated/i);
+    await request(`/api/admin/users/${doctor.userId}/deactivate`, { method: 'PUT', token: admin.token, body: { active: true } });
+    assert.equal((await request('/api/users/me', { token: doctor.token })).data.user._id, doctor.userId);
+    await request('/api/users/me', { method: 'PUT', token: doctor.token, body: { bio: 'Night shift ICU' } });
+    assert.equal((await request('/api/users/me', { token: doctor.token })).data.user.bio, 'Night shift ICU');
+  },
+}
+```
+(Verified passing through `runModule` on 2026-12-12 before it was taken back out of the frozen suite.)
+
+---
+
+## 4. Contracts changed in round 12-12 (what verifiers should now expect)
+
+### Server (no API shape changed; envelope `{ success, message, data }` unchanged)
+- `protect` runs once per request even when nested routers both apply it (`req.authenticatedToken`).
+- `GET /api/users/me` returns the account read by `protect` in the same request (no second read).
+- Message fetch/send, DM list, group list and chat info run independent DB work in parallel; response bodies are identical (all API suites + catalog unchanged).
+- `lastSeenAt`: ≤ 1 write per minute per user (F8).
+- Background writes never crash the process; a fatal fault exits **1**; Railway restart retries **10**.
+- Region: the API service runs in Railway **southeast-asia** (Singapore) — latency budgets below.
+
+### App (Flutter)
+| Behaviour | Stable keys / text for tests |
+|---|---|
+| Alerts filters are pages | `Key('alerts-filter-pages')` (PageView), pills `Key('alerts-filter-<all|mentions|channels|handoffs>')` |
+| Mark all read | `Key('alerts-mark-all-read')` |
+| Server down | text `Vocle server is unavailable right now. Please try again in a few minutes.` |
+| Swipe edge rule | first/last inner option + ≥ 56 px pull; mid-tab swipes never leave the page |
+| Colour theme | `AppColors.primary/tealPrimary/tealDark/tealTint` follow `ThemePalette`; default teal = `AppColorsLight.tealPrimary/tealDark` |
+| Login renewal | access token renewed when `exp` is within 30 s, before the request |
+| Background prefetch | ≤ 2 concurrent `GET …/messages` prefetches, first one ≥ 1.2 s after the hub asks |
+
+### Suggested latency budgets (server time, Singapore ↔ Mumbai, M0)
+Open chat ≤ 450 ms, send ≤ 450 ms, DM list ≤ 350 ms, groups ≤ 400 ms, Alerts ≤ 350 ms (p50, local profile with 30 ms one-way delay: 0.36 / 0.34 / 0.26 / 0.31 / 0.26 s). Re-measure on hosted runs before making them gates.
+
+---
+
+## 5. iOS (branch `feature/ios-support`)
+
+Same Dart code; iOS project configured (permissions, background modes, push entitlement, speech bridge in Swift). CI: `.github/workflows/vocle-ios-build.yml` builds `flutter build ios --no-codesign` on macOS. What to verify on an iPhone/simulator once signing is set up: sign-in (MSG91 widget), chats, photos/camera/gallery, voice notes (record/play), Needl Voice (speech recognition permission), push notifications (APNs via FCM), deep links. Pending prerequisites are listed in the branch's `docs/IOS_SETUP.md`.
+
+---
+
+## Changelog
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.0 | 2026-12-12 | First version: run instructions as verified, findings F1–F8, proposed cases FR-AUTH-08 / NAV-06 / NAV-07 / NOT-07 / PRO-06, 12-12 contract changes, latency budgets, iOS verification scope. |

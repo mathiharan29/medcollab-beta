@@ -73,7 +73,7 @@ class ContactTeamPage extends StatelessWidget {
                     IconButton(
                       tooltip: 'Copy email',
                       onPressed: () => _copyEmail(context),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.copy_rounded,
                         color: AppColors.tealPrimary,
                       ),
@@ -83,7 +83,7 @@ class ContactTeamPage extends StatelessWidget {
                 const SizedBox(height: 8),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.camera_alt_outlined,
                     color: AppColors.tealDark,
                   ),

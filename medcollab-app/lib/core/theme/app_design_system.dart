@@ -32,7 +32,7 @@ abstract final class AppDesignSystem {
   static Color get bottomBarBorder => AppColors.border;
 
   // FAB
-  static const Color fabBackground = AppColors.primary;
+  static Color get fabBackground => AppColors.primary;
   static const Color fabForeground = AppColors.textOnPrimary;
   static const double fabHeight = 48;
 

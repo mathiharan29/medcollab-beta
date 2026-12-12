@@ -46,7 +46,7 @@ class GroupRow extends StatelessWidget {
                   color: AppColors.navyPrimary,
                   borderRadius: AppRadius.groupIcon,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.groups_outlined,
                   color: AppColors.tealPrimary,
                   size: 20,
@@ -87,7 +87,7 @@ class GroupRow extends StatelessWidget {
                         horizontal: 6,
                         vertical: 2,
                       ),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: AppColors.tealPrimary,
                         borderRadius: AppRadius.pill,
                       ),

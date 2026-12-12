@@ -47,7 +47,7 @@ class _SplashPageState extends State<SplashPage> {
               style: AppTextStyles.body,
             ),
             const SizedBox(height: 40),
-            const CircularProgressIndicator(
+            CircularProgressIndicator(
               color: AppColors.tealPrimary,
             ),
           ],

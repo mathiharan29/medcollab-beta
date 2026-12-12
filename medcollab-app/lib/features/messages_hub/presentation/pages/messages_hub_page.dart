@@ -395,7 +395,7 @@ class _NeedlTab extends StatelessWidget {
                                   AppColors.tealPrimary.withValues(alpha: 0.14),
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.hub_outlined,
                               size: 20,
                               color: AppColors.tealDark,

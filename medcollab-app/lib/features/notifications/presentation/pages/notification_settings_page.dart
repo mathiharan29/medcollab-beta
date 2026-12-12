@@ -153,7 +153,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                       title: const Text('Starts'),
                       trailing: Text(
                         fmt(start),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppColors.tealDark,
                         ),
@@ -166,7 +166,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                       title: const Text('Ends'),
                       trailing: Text(
                         fmt(end),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppColors.tealDark,
                         ),

@@ -388,7 +388,7 @@ class _MentionRow extends StatelessWidget {
         ..add(TextSpan(text: name.substring(0, at)))
         ..add(TextSpan(
           text: name.substring(at, at + q.length),
-          style: const TextStyle(color: AppColors.tealDark),
+          style: TextStyle(color: AppColors.tealDark),
         ))
         ..add(TextSpan(text: name.substring(at + q.length)));
     }

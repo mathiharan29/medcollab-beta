@@ -27,6 +27,7 @@
 const { SOCKET_EVENTS } = require('../../constants');
 const User = require('../../features/users/user.model');
 const logger = require('../../utils/logger');
+const { background } = require('../../utils/background');
 
 // In-memory store of currently connected user IDs
 // userId (string) → Set of socketIds (a user can have multiple tabs/devices)
@@ -129,7 +130,7 @@ const registerPresenceHandlers = (io, socket) => {
         broadcastPresenceUpdate(io, socket, { isOnline: false });
 
         // Update lastSeenAt in DB (fire and forget)
-        User.findByIdAndUpdate(userId, { lastSeenAt: new Date() }).exec();
+        background(User.updateOne({ _id: userId }, { lastSeenAt: new Date() }), 'lastSeenAt');
 
         logger.socket(`Presence: ${socket.userName} went offline (reason: ${reason})`);
       } else {

@@ -26,6 +26,7 @@ const User = require('../features/users/user.model');
 const { emitNotification } = require('../socket');
 const { NOTIFICATION_TYPES, MESSAGE_PRIORITY } = require('../constants');
 const logger = require('../utils/logger');
+const { background } = require('../utils/background');
 
 /**
  * Send a notification to a single user
@@ -212,10 +213,10 @@ const sendFCMPush = async ({ tokens, title, body, data = {}, priority }) => {
 
   // Clean up stale tokens asynchronously
   if (invalidTokens.length > 0) {
-    User.updateMany(
+    background(User.updateMany(
       { fcmTokens: { $in: invalidTokens } },
       { $pull: { fcmTokens: { $in: invalidTokens } } }
-    ).exec();
+    ), 'stale FCM token clean-up');
     logger.info(`Removed ${invalidTokens.length} stale FCM tokens`);
   }
 };

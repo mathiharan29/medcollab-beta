@@ -1207,7 +1207,7 @@ class ReplyQuoteBar extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(Icons.reply, size: 18, color: AppColors.tealDark),
+            Icon(Icons.reply, size: 18, color: AppColors.tealDark),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -1392,7 +1392,7 @@ class _MessageBody extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.videocam_outlined, color: AppColors.primary),
+              Icon(Icons.videocam_outlined, color: AppColors.primary),
               const SizedBox(width: 8),
               Flexible(
                 child: Column(

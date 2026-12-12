@@ -60,7 +60,7 @@ class ReadReceiptFooter extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.done_all,
                 size: 14,
                 color: AppColors.primary,

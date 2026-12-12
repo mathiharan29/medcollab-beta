@@ -22,6 +22,17 @@ class ThemeBrightnessSync extends StatelessWidget {
 
   final Widget child;
 
+  /// Applies the colour theme to [AppColors]; when it changes after the first
+  /// frame, every screen is rebuilt once so none keeps the old accent.
+  static void applyPalette(ThemePalette palette) {
+    final changed = palette == ThemePalette.teal
+        ? AppColors.setAccent()
+        : AppColors.setAccent(primary: palette.primary, primaryDark: palette.primaryDark);
+    if (changed && _lastRendered != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildEverything());
+    }
+  }
+
   static void _rebuildEverything() {
     void mark(Element element) {
       element.markNeedsBuild();

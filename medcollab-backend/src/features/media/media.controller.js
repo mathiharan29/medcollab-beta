@@ -12,12 +12,11 @@ const { saveLocalUpload, deleteLocalUpload } = require('../../utils/localMediaSt
 const logger = require('../../utils/logger');
 const Handoff = require('../handoffs/handoff.model');
 const { MEDIA } = require('../../constants');
+const { background } = require('../../utils/background');
 
 const bumpUserStorage = (userId, deltaBytes) => {
   if (!userId || !deltaBytes) return;
-  User.findByIdAndUpdate(userId, {
-    $inc: { storageUsedBytes: deltaBytes },
-  }).exec();
+  background(User.updateOne({ _id: userId }, { $inc: { storageUsedBytes: deltaBytes } }), 'storageUsedBytes');
 };
 
 const uploadBufferToCloudinary = (buffer, options) =>

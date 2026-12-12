@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:medcollab_app/core/storage/secure_storage_service.dart';
 
 typedef SessionExpiredCallback = void Function();
@@ -34,7 +37,18 @@ class AuthInterceptor extends Interceptor {
     final skipAuth = options.extra[_skipAuthKey] == true;
     if (!skipAuth) {
       try {
-        final token = await _storage.getAccessToken();
+        var token = await _storage.getAccessToken();
+        // Renew a login that has expired (or is about to) BEFORE sending:
+        // otherwise every call after 15 idle minutes costs a rejected request,
+        // a refresh and a resend — three trips across the network instead of
+        // two, for every screen loading at once (beta 12-12, performance).
+        if (token != null && token.isNotEmpty && expiresWithin(token, _renewMargin)) {
+          final refresh = await _storage.getRefreshToken();
+          if (refresh != null && refresh.isNotEmpty) {
+            final renewed = await _refreshToken();
+            if (renewed != null && renewed.isNotEmpty) token = renewed;
+          }
+        }
         if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
         }
@@ -43,6 +57,26 @@ class AuthInterceptor extends Interceptor {
       }
     }
     handler.next(options);
+  }
+
+  static const _renewMargin = Duration(seconds: 30);
+
+  /// True when the JWT's `exp` is within [margin] of now (or already past).
+  /// An unreadable token returns false: the server decides, and a 401 still
+  /// goes through the normal refresh below.
+  @visibleForTesting
+  static bool expiresWithin(String jwt, Duration margin, {DateTime? now}) {
+    try {
+      final parts = jwt.split('.');
+      if (parts.length != 3) return false;
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      final exp = (payload is Map ? payload['exp'] : null);
+      if (exp is! num) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
+      return expiry.difference((now ?? DateTime.now()).toUtc()) <= margin;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

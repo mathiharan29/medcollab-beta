@@ -28,9 +28,17 @@ class _SwipeableShellContainerState extends State<SwipeableShellContainer> {
   late final PageController _controller;
 
   /// Overscroll (px) at an inner tab edge needed to switch main tab.
-  static const _edgeHandoffThreshold = 28.0;
+  ///
+  /// Beta 12-12 (item 5): the hand-off used to fire after 28 px within the
+  /// same drag, so one ordinary swipe from the second-to-last inner option
+  /// reached the last option and carried straight on to the next main page.
+  /// Now a swipe only leaves the page when it STARTED on the first/last inner
+  /// option (a deliberate second swipe) and pulls a little further.
+  static const _edgeHandoffThreshold = 56.0;
   double _innerOverscroll = 0;
   bool _handedOffThisDrag = false;
+  bool _startedAtMin = false;
+  bool _startedAtMax = false;
 
   int get _index => widget.navigationShell.currentIndex;
 
@@ -79,8 +87,14 @@ class _SwipeableShellContainerState extends State<SwipeableShellContainer> {
     if (n is ScrollStartNotification) {
       _innerOverscroll = 0;
       _handedOffThisDrag = false;
+      final m = n.metrics;
+      _startedAtMin = m.pixels <= m.minScrollExtent + 0.5;
+      _startedAtMax = m.pixels >= m.maxScrollExtent - 0.5;
     } else if (n is OverscrollNotification && n.dragDetails != null) {
       if (_handedOffThisDrag) return false;
+      // Only a drag that began at this edge may leave the page.
+      if (n.overscroll > 0 && !_startedAtMax) return false;
+      if (n.overscroll < 0 && !_startedAtMin) return false;
       _innerOverscroll += n.overscroll;
       if (_innerOverscroll.abs() >= _edgeHandoffThreshold) {
         _handedOffThisDrag = true;

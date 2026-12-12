@@ -49,7 +49,7 @@ Future<void> showAvailabilitySheet(
                   style: AppTextStyles.caption,
                 ),
                 trailing: selected
-                    ? const Icon(Icons.check, color: AppColors.tealPrimary)
+                    ? Icon(Icons.check, color: AppColors.tealPrimary)
                     : null,
                 onTap: () async {
                   Navigator.pop(ctx);

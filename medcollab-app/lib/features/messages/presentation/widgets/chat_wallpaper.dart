@@ -504,7 +504,7 @@ class _ThemeTile extends StatelessWidget {
                       ),
                     ),
                     if (selected)
-                      const Positioned(
+                      Positioned(
                         top: 4,
                         right: 4,
                         child: Icon(Icons.check_circle,

@@ -373,4 +373,29 @@ void main() {
     expect(h.path, AppRoutes.handoffs);
     expect(find.text('HANDOFFS PAGE'), findsOneWidget);
   });
+
+  testWidgets('proposed NAV-06 beta 12-12 item 5: one long swipe stops at the next inner option '
+      '(never runs on into the next main page)', (tester) async {
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Messages'));
+    await tester.pumpAndSettle();
+
+    // A single long drag from Direct: Groups, and still on Messages.
+    await tester.drag(find.text('DIRECT PAGE'), const Offset(-1200, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('GROUPS PAGE'), findsOneWidget);
+    expect(h.path, AppRoutes.messages, reason: 'the swipe began mid-tabs, so it stays inside');
+
+    // Swiping back right returns to Direct (the left option), not Home.
+    await tester.drag(find.text('GROUPS PAGE'), const Offset(1200, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('DIRECT PAGE'), findsOneWidget);
+    expect(h.path, AppRoutes.messages);
+
+    // A deliberate swipe right from the first option leaves for Home.
+    await tester.drag(find.text('DIRECT PAGE'), const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(h.path, AppRoutes.home);
+  });
 }

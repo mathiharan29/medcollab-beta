@@ -440,7 +440,7 @@ class ProfilePage extends StatelessWidget {
                     style: AppTextStyles.cardTitle,
                   ),
                   trailing: themeState.mode == mode
-                      ? const Icon(Icons.check, color: AppColors.tealPrimary)
+                      ? Icon(Icons.check, color: AppColors.tealPrimary)
                       : null,
                   onTap: () {
                     cubit.setMode(mode);

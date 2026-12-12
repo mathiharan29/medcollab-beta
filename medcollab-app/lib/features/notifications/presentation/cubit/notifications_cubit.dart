@@ -36,7 +36,10 @@ class NotificationsState extends Equatable {
   final NotificationFilter filter;
   final int unreadCount;
 
-  List<AppNotificationModel> get visible {
+  List<AppNotificationModel> get visible => visibleFor(filter);
+
+  /// Alerts under [filter] (the Alerts page shows one swipeable page each).
+  List<AppNotificationModel> visibleFor(NotificationFilter filter) {
     if (filter == NotificationFilter.all) return notifications;
     return notifications.where((n) {
       return switch (filter) {

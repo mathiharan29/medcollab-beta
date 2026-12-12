@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:medcollab_app/core/constants/api_endpoints.dart';
+import 'package:medcollab_app/core/network/shared_fetch.dart';
 import 'package:medcollab_app/features/notifications/data/models/notification_model.dart';
 import 'package:medcollab_app/shared/data/repositories/base_repository.dart';
 
@@ -11,6 +12,23 @@ class NotificationRepository extends BaseRepository {
     String? before,
     String? type,
     int limit = 30,
+  }) {
+    // Home and the Alerts tab both load the first page when the app opens:
+    // share one request (writes and realtime events clear the share).
+    if (before == null) {
+      return SharedFetch.run<NotificationsPageResult>(
+        'notifications:$limit:$unreadOnly:${type ?? ''}',
+        () => _fetchNotifications(unreadOnly: unreadOnly, type: type, limit: limit),
+      );
+    }
+    return _fetchNotifications(unreadOnly: unreadOnly, before: before, type: type, limit: limit);
+  }
+
+  Future<NotificationsPageResult> _fetchNotifications({
+    required bool unreadOnly,
+    String? before,
+    String? type,
+    required int limit,
   }) {
     return execute(
       () => apiClient.get(

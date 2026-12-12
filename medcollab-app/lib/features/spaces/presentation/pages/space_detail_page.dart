@@ -226,7 +226,7 @@ class _SpaceDetailPageState extends State<SpaceDetailPage> {
                             BorderRadius.circular(AppSpacing.radiusSm),
                         border: Border.all(color: AppColors.border),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.assignment_outlined,
                         color: AppColors.primary,
                         size: 20,

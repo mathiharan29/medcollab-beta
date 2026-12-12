@@ -116,13 +116,38 @@ abstract final class AppColors {
     return true;
   }
 
+  // ── Accent (Appearance → colour theme) ─────────────────────────────────
+  // The brand accent ("teal") follows the palette the doctor picked. Before
+  // (beta 12-12, item 2) only Material's ColorScheme changed while ~160 call
+  // sites read fixed teal constants here, so choosing a colour theme changed
+  // almost nothing on screen. Default (teal) values are the original ones.
+  static Color _accent = AppColorsLight.tealPrimary;
+  static Color _accentDark = AppColorsLight.tealDark;
+  static Color? _tintLight;
+  static Color? _tintDark;
+
+  /// Sets the accent. Returns true if it changed (caller rebuilds the UI).
+  /// `null` restores the original Vocle teal.
+  static bool setAccent({Color? primary, Color? primaryDark}) {
+    final p = primary ?? AppColorsLight.tealPrimary;
+    final d = primaryDark ?? AppColorsLight.tealDark;
+    if (p == _accent && d == _accentDark) return false;
+    _accent = p;
+    _accentDark = d;
+    final original = primary == null;
+    _tintLight = original ? null : Color.alphaBlend(p.withValues(alpha: 0.10), Colors.white);
+    _tintDark = original ? null : Color.alphaBlend(p.withValues(alpha: 0.22), AppColorsDark.surfaceCard);
+    return true;
+  }
+
   // ── Brand (shared) ─────────────────────────────────────────────────────
   static const Color navyPrimary = AppColorsLight.navyPrimary;
   static const Color navySecondary = AppColorsLight.navySecondary;
-  static const Color tealPrimary = AppColorsLight.tealPrimary;
-  static const Color tealDark = AppColorsLight.tealDark;
-  static Color get tealTint =>
-      _dark ? AppColorsDark.tealTint : AppColorsLight.tealTint;
+  static Color get tealPrimary => _accent;
+  static Color get tealDark => _accentDark;
+  static Color get tealTint => _dark
+      ? (_tintDark ?? AppColorsDark.tealTint)
+      : (_tintLight ?? AppColorsLight.tealTint);
 
   /// Header / app-bar / bottom-bar background: navy in light, graphite in
   /// dark (navy chrome on a dark page looked off-brand and heavy).
@@ -181,8 +206,8 @@ abstract final class AppColors {
       _dark ? AppColorsDark.statusNeutTint : AppColorsLight.statusNeutTint;
 
   // ── Compatibility aliases (pre-redesign call sites) ───────────────────
-  static const Color primary = tealPrimary;
-  static const Color primaryDark = tealDark;
+  static Color get primary => tealPrimary;
+  static Color get primaryDark => tealDark;
   static Color get primaryContainer => tealTint;
   static Color get onPrimaryContainer => _dark
       ? AppColorsDark.onPrimaryContainer
@@ -305,8 +330,8 @@ Color handoffAccentColor(String status) {
 /// Temporary aliases used by the interim redesign pass — map onto brief tokens.
 abstract final class VocleColors {
   static const Color navy = AppColors.navyPrimary;
-  static const Color teal = AppColors.tealPrimary;
-  static const Color tealDark = AppColors.tealDark;
+  static Color get teal => AppColors.tealPrimary;
+  static Color get tealDark => AppColors.tealDark;
   static Color get tealBg => AppColors.tealTint;
   static const Color emergency = AppColors.emergencyRed;
   static Color get emergencyBg => AppColors.emergencyTint;

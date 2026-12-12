@@ -77,7 +77,7 @@ class ClinicalSectionHeader extends StatelessWidget {
               onTap: onAction,
               child: Text(
                 actionLabel!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   color: VocleColors.teal,
                   fontWeight: FontWeight.w500,

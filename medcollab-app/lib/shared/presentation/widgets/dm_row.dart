@@ -131,7 +131,7 @@ class DMRow extends StatelessWidget {
                     horizontal: 6,
                     vertical: 2,
                   ),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: AppColors.tealPrimary,
                     borderRadius: BorderRadius.all(Radius.circular(999)),
                   ),

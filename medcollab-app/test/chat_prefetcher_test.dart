@@ -48,7 +48,7 @@ void main() {
 
   test('warms the most recent chats first, bounded count and concurrency', () async {
     final repo = _Repo();
-    final p = ChatPrefetcher(repo);
+    final p = ChatPrefetcher(repo, startDelay: Duration.zero);
     final chats = [for (var i = 0; i < 12; i++) _chat('c$i', i)];
     await p.warm(chats.reversed, max: 5, concurrency: 2);
     expect(repo.calls.toSet(), {'c0', 'c1', 'c2', 'c3', 'c4'}, reason: 'newest 5');
@@ -59,7 +59,7 @@ void main() {
 
   test('skips chats whose cached transcript already has the latest message', () async {
     final repo = _Repo();
-    final p = ChatPrefetcher(repo);
+    final p = ChatPrefetcher(repo, startDelay: Duration.zero);
     ChatTranscriptCache.save('c0', [_m('m-c0', 'c0')], hasMore: false);
     await p.warm([_chat('c0', 0), _chat('c1', 1)]);
     expect(repo.calls, ['c1']);
@@ -73,9 +73,33 @@ void main() {
     final repo = _Repo();
     var n = 0;
     final failing = _FailingRepo(() => n++ == 0);
-    await ChatPrefetcher(failing).warm([_chat('a', 0), _chat('b', 1)], concurrency: 1);
+    await ChatPrefetcher(failing, startDelay: Duration.zero).warm([_chat('a', 0), _chat('b', 1)], concurrency: 1);
     expect(ChatTranscriptCache.messagesFor('b'), isNotNull);
     expect(repo.calls, isEmpty);
+  });
+
+  test('groups and DMs warming at once share one queue: never more than 2 background requests', () async {
+    final repo = _Repo();
+    final p = ChatPrefetcher(repo, startDelay: Duration.zero);
+    await Future.wait([
+      p.warm([for (var i = 0; i < 6; i++) _chat('g$i', i)], max: 4),
+      p.warm([for (var i = 0; i < 6; i++) _chat('d$i', i)]),
+    ]);
+    expect(repo.peak, lessThanOrEqualTo(2), reason: 'background work never crowds the visible screen');
+    expect(repo.calls.length, repo.calls.toSet().length, reason: 'no chat fetched twice');
+    expect(repo.calls.length, 10);
+  });
+
+  test('waits before starting so the visible lists load first', () async {
+    final repo = _Repo();
+    final p = ChatPrefetcher(repo, startDelay: const Duration(milliseconds: 300));
+    final sw = Stopwatch()..start();
+    final done = p.warm([_chat('a', 0)]);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(repo.calls, isEmpty);
+    await done;
+    expect(repo.calls, ['a']);
+    expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(290));
   });
 }
 

@@ -109,11 +109,11 @@ class AssistantFab extends StatelessWidget {
           color: AppColors.surfaceCard,
           elevation: 6,
           shadowColor: Colors.black38,
-          shape: const CircleBorder(side: BorderSide(color: AppColors.tealPrimary, width: 1.5)),
+          shape: CircleBorder(side: BorderSide(color: AppColors.tealPrimary, width: 1.5)),
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: () => unawaited(openVoiceBot(context)),
-            child: const SizedBox(
+            child: SizedBox(
               width: 52,
               height: 52,
               child: Icon(Icons.graphic_eq_rounded, color: AppColors.tealPrimary, size: 26),

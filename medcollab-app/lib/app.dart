@@ -82,6 +82,7 @@ class _MedCollabAppState extends State<MedCollabApp> {
             builder: (context, themeState) {
               // Resolve colours for the target theme before building it.
               AppColors.setBrightness(themeState.brightness);
+              ThemeBrightnessSync.applyPalette(themeState.palette);
               return MaterialApp.router(
                 title: AppConstants.appName,
                 debugShowCheckedModeBanner: false,

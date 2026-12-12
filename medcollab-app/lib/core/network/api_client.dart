@@ -237,6 +237,12 @@ class ApiClient {
     final response = error.response;
     final data = response?.data;
 
+    // The hosting edge answered, not Vocle (server stopped or redeploying):
+    // Railway's raw "Application not found" must never reach the doctor.
+    if (isHostingFallback(response)) {
+      return const NetworkException(serverUnavailableMessage);
+    }
+
     if (data is Map<String, dynamic>) {
       final apiResponse = ApiResponse<dynamic>.fromJson(data, null);
       if (!apiResponse.success) {
@@ -291,6 +297,24 @@ class ApiClient {
           error.message ?? 'Network request failed',
         );
     }
+  }
+
+  static const serverUnavailableMessage =
+      'Vocle server is unavailable right now. Please try again in a few minutes.';
+
+  /// A response from the hosting platform's edge instead of the Vocle API:
+  /// Railway marks it with `x-railway-fallback`, or the body is its
+  /// "Application not found" / "failed to respond" page (no API envelope).
+  static bool isHostingFallback(Response<dynamic>? response) {
+    if (response == null) return false;
+    if (response.headers.value('x-railway-fallback') == 'true') return true;
+    final status = response.statusCode ?? 0;
+    if (status != 404 && status != 502 && status != 503) return false;
+    final data = response.data;
+    final message = data is Map ? '${data['message'] ?? ''}' : '${data ?? ''}';
+    final hasEnvelope = data is Map && data.containsKey('success');
+    return !hasEnvelope &&
+        (message.contains('Application not found') || message.contains('Application failed to respond'));
   }
 
   static bool _isWrite(RequestOptions o) =>

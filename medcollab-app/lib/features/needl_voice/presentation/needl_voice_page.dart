@@ -260,7 +260,7 @@ class _NeedlVoiceViewState extends State<NeedlVoiceView> {
                 style: AppTextStyles.cardTitle.copyWith(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
             Row(
               children: [
-                const Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.tealPrimary),
+                Icon(Icons.graphic_eq_rounded, size: 13, color: AppColors.tealPrimary),
                 const SizedBox(width: 4),
                 Text(widget.subtitle ?? 'Needl Voice',
                     style: AppTextStyles.caption.copyWith(color: AppColors.tealPrimary, fontWeight: FontWeight.w600)),
@@ -673,7 +673,7 @@ class _TalkBar extends StatelessWidget {
                         AnimatedOpacity(
                           duration: const Duration(milliseconds: 120),
                           opacity: rec ? 1 : 0,
-                          child: const Padding(
+                          child: Padding(
                             padding: EdgeInsets.only(left: 16),
                             child: Icon(Icons.lock_outline_rounded, size: 20, color: AppColors.tealDark),
                           ),

@@ -10,6 +10,7 @@ const { joinUserToSpaceRoom, leaveUserFromSpaceRoom } = require('../../socket');
 const { respond } = require('../../utils/apiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
 const { SPACE_ROLES, CHANNEL_TYPES } = require('../../constants');
+const { background } = require('../../utils/background');
 const {
   SYSTEM_EVENTS,
   personName,
@@ -92,21 +93,23 @@ const createSpace = asyncHandler(async (req, res) => {
  * List all spaces the current user belongs to, with their channels
  */
 const getMySpaces = asyncHandler(async (req, res) => {
-  const spaces = await Space.find({
+  const found = await Space.find({
     'members.userId': req.user._id,
     isActive: true,
-  })
-    .populate('createdBy', 'name avatarUrl')
-    .lean();
+  }).lean();
 
-  // Attach channels to each space (one extra query, worth the UX)
-  const spaceIds = spaces.map((s) => s._id);
-  const allChannels = await Channel.find({
-    spaceId: { $in: spaceIds },
-    ...accessibleChannelFilter(req.user._id),
-  })
-    .sort({ position: 1 })
-    .lean();
+  // Creator names and the channels of each space are independent: load both
+  // at once (was: space → creator → channels, one after another).
+  const spaceIds = found.map((s) => s._id);
+  const [spaces, allChannels] = await Promise.all([
+    Space.populate(found, { path: 'createdBy', select: 'name avatarUrl' }),
+    Channel.find({
+      spaceId: { $in: spaceIds },
+      ...accessibleChannelFilter(req.user._id),
+    })
+      .sort({ position: 1 })
+      .lean(),
+  ]);
 
   // Group channels by spaceId
   const channelsBySpace = allChannels.reduce((acc, ch) => {
@@ -201,7 +204,7 @@ const joinSpace = asyncHandler(async (req, res) => {
 
   // First invite join — attribute acquisition channel for ops analytics
   if (!req.user.joinedVia || req.user.joinedVia === 'direct') {
-    User.findByIdAndUpdate(req.user._id, { joinedVia: 'invite_code' }).exec();
+    background(User.updateOne({ _id: req.user._id }, { joinedVia: 'invite_code' }), 'joinedVia');
   }
 
   const channels = await Channel.find(

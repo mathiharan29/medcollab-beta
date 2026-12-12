@@ -118,7 +118,13 @@ const messageMediaPublicId = (mediaUrl) => {
  * Cursor-based paginated message fetch — newest first, returned ascending
  */
 const getMessages = asyncHandler(async (req, res) => {
-  const access = await resolveChannelAccess(req, res);
+  // The "clear chat" marker only needs the ids in the URL: fetch it together
+  // with the access check (used only once access is confirmed).
+  const validId = /^[a-f0-9]{24}$/i.test(String(req.params.channelId));
+  const [access, visibility] = await Promise.all([
+    resolveChannelAccess(req, res),
+    validId ? personalVisibility(req.user._id, req.params.channelId) : null,
+  ]);
   if (!access) return;
 
   const limit = Math.min(parseInt(req.query.limit) || PAGINATION.MESSAGES_LIMIT, 100);
@@ -131,7 +137,7 @@ const getMessages = asyncHandler(async (req, res) => {
     // Needl Voice is its own space: `?mode=voice` returns only voice-mode
     // clips; the normal chat never shows them.
     'content.voiceMode': req.query.mode === 'voice' ? true : { $ne: true },
-    ...(await personalVisibility(req.user._id, access.channel._id)),
+    ...visibility,
   };
 
   // Cursor: fetch messages older than the given messageId
@@ -140,19 +146,23 @@ const getMessages = asyncHandler(async (req, res) => {
   let messages = await Message.find(query)
     .sort({ _id: -1 })          // Newest first from DB
     .limit(limit + 1)           // Fetch one extra to know if there's more
-    .populate('senderId', 'name displayTitle role avatarUrl')
     .select('-hiddenFor')
     .lean();
 
   const hasMore = messages.length > limit;
   if (hasMore) messages.pop();  // Remove the extra
 
-  // Populate DM read-receipt names so clients don't show "Colleague"
-  if (access.channel.type === CHANNEL_TYPES.DIRECT && messages.length > 0) {
-    messages = await Message.populate(messages, {
-      path: 'readBy.userId',
-      select: 'name displayTitle role avatarUrl',
-    });
+  // Sender, and for DMs the read-receipt names (so clients don't show
+  // "Colleague"). Two independent lookups run together: a single populate()
+  // call with both paths resolves them one after the other.
+  const people = 'name displayTitle role avatarUrl';
+  if (messages.length > 0) {
+    await Promise.all([
+      Message.populate(messages, { path: 'senderId', select: people }),
+      ...(access.channel.type === CHANNEL_TYPES.DIRECT
+        ? [Message.populate(messages, { path: 'readBy.userId', select: people })]
+        : []),
+    ]);
   }
 
   // "N replies" must not count replies this user deleted for themselves.
@@ -169,9 +179,21 @@ const getMessages = asyncHandler(async (req, res) => {
  * Send a message to a channel
  */
 const sendMessage = asyncHandler(async (req, res) => {
-  const access = await resolveChannelAccess(req, res);
+  const { clientMessageId: earlyKey } = req.body;
+  // The resend lookup does not depend on the access result: run both at once
+  // (one database round trip instead of two). Its answer is only used after
+  // access is confirmed.
+  const [access, earlyExisting] = await Promise.all([
+    resolveChannelAccess(req, res),
+    // Not populated here: that would make this branch two round trips long.
+    // A resend is rare; populate only then.
+    earlyKey && /^[a-f0-9]{24}$/i.test(String(req.params.channelId))
+      ? Message.findOne({ senderId: req.user._id, channelId: req.params.channelId, clientMessageId: earlyKey })
+      : null,
+  ]);
   if (!access) return;
   const { channel, space } = access;
+  if (earlyExisting) await earlyExisting.populate('senderId', 'name displayTitle role avatarUrl');
 
   // Enforce announcements-only restriction
   if (channel.onlyAdminsCanPost && space && !space.isAdmin(req.user._id)) {
@@ -193,9 +215,8 @@ const sendMessage = asyncHandler(async (req, res) => {
   const findExisting = () =>
     Message.findOne({ senderId: req.user._id, channelId: channel._id, clientMessageId })
       .populate('senderId', 'name displayTitle role avatarUrl');
-  if (clientMessageId) {
-    const existing = await findExisting();
-    if (existing) return respond.ok(res, 'Message already sent', { message: existing, duplicate: true });
+  if (clientMessageId && earlyExisting) {
+    return respond.ok(res, 'Message already sent', { message: earlyExisting, duplicate: true });
   }
 
   // Forward (beta 11-26): copy the ORIGINAL message the caller can read —
@@ -386,25 +407,25 @@ const sendMessage = asyncHandler(async (req, res) => {
     throw err;
   }
 
-  // Populate sender for the response + socket broadcast
-  await message.populate('senderId', 'name displayTitle role avatarUrl');
-
   // Sidebar preview must be ready before HTTP response so immediate list
-  // reloads don't still show "No messages yet".
+  // reloads don't still show "No messages yet". The sender (for the response
+  // and socket broadcast), the preview and the thread reply count are
+  // independent: run them together, one round trip in total.
   const lastMessageText = messagePreviewText(message);
+  const pending = [message.populate('senderId', 'name displayTitle role avatarUrl')];
 
   if (message.content?.voiceMode === true) {
     // Needl Voice keeps its own "last clip"; the chat preview is untouched.
-    await Channel.findByIdAndUpdate(channel._id, {
+    pending.push(Channel.updateOne({ _id: channel._id }, {
       lastVoice: {
         messageId: message._id,
         senderName: req.user.name,
         durationMs: message.content?.durationMs || null,
         sentAt: message.createdAt,
       },
-    });
+    }));
   } else {
-    await Channel.findByIdAndUpdate(channel._id, {
+    pending.push(Channel.updateOne({ _id: channel._id }, {
       lastMessage: {
         messageId: message._id,
         text: lastMessageText,
@@ -412,12 +433,12 @@ const sendMessage = asyncHandler(async (req, res) => {
         type,
         sentAt: message.createdAt,
       },
-    });
+    }));
   }
   if (threadId) {
     // Reply count before the response, so reopening the chat right away
     // never shows a stale "N replies". Never touch a foreign parent (VR-S1).
-    await Message.updateOne(
+    pending.push(Message.updateOne(
       { _id: threadId, channelId: channel._id },
       {
         $inc: { replyCount: 1 },
@@ -428,8 +449,9 @@ const sendMessage = asyncHandler(async (req, res) => {
           sentAt: message.createdAt,
         },
       }
-    );
+    ));
   }
+  await Promise.all(pending);
 
   // ── HTTP response first ─────────────────────────────────────────────────────
   respond.created(res, 'Message sent', { message });

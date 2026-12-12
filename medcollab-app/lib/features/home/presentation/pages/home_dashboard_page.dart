@@ -578,7 +578,7 @@ class _WelcomeEmptyCard extends StatelessWidget {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.tealDark,
-                side: const BorderSide(color: AppColors.tealPrimary),
+                side: BorderSide(color: AppColors.tealPrimary),
               ),
               onPressed: () {
                 Navigator.pop(ctx);
