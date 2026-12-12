@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Medcollab App</string>
+	<string>Vocle</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -55,5 +55,46 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+
+	<!-- Permission prompts (iOS shows these texts; a missing key crashes the app). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Vocle uses the camera to take clinical photos and videos you choose to send to your colleagues.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vocle uses the microphone for voice notes, Needl Voice and the voice assistant.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vocle lets you pick photos and videos from your library to send in a chat.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Vocle saves photos you choose to download to your library.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Vocle checks which of your contacts are already on Vocle so you can message them. Contacts are not stored.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Vocle turns your speech into text for Needl Voice and the voice assistant.</string>
+
+	<!-- Push notifications delivered while the app is in the background. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+
+	<!-- Release builds use HTTPS only; local networking for development against a laptop backend. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+
+	<!-- Links the app may open (url_launcher canLaunch). -->
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tel</string>
+		<string>sms</string>
+		<string>mailto</string>
+		<string>https</string>
+		<string>whatsapp</string>
+	</array>
+
+	<!-- Only standard HTTPS/TLS encryption (no custom crypto): no export paperwork. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

@@ -1,0 +1,70 @@
+name: Vocle iOS build
+
+# Proves the iOS app compiles and links (pods, Swift speech bridge, plugins)
+# on every push to the iOS branch, and publishes a Simulator build anyone can
+# run in Xcode's Simulator. Device / TestFlight builds need Apple signing
+# (see docs/IOS_SETUP.md); this workflow does not sign.
+
+on:
+  push:
+    branches: [feature/ios-support]
+    paths:
+      - 'medcollab-app/**'
+      - '.github/workflows/vocle-ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vocle-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: medcollab-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Flutter and Xcode versions
+        run: |
+          flutter --version
+          xcodebuild -version
+
+      - name: Dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Dart analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: CocoaPods
+        working-directory: medcollab-app/ios
+        run: pod install --repo-update
+
+      - name: Build for iPhone (release, unsigned)
+        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
+
+      - name: Build for Simulator (debug)
+        run: flutter build ios --simulator --debug
+
+      - name: Package Simulator app
+        run: |
+          cd build/ios/iphonesimulator
+          zip -qry "$GITHUB_WORKSPACE/Vocle-ios-simulator.zip" Runner.app
+          ls -la "$GITHUB_WORKSPACE/Vocle-ios-simulator.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vocle-ios-simulator-${{ github.run_number }}
+          path: Vocle-ios-simulator.zip
+          retention-days: 14

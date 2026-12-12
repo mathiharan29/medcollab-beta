@@ -8,6 +8,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/widgets.dart';
+import 'package:medcollab_app/core/notifications/firebase_options_env.dart';
 import 'package:medcollab_app/core/chat/active_chat_tracker.dart';
 import 'package:medcollab_app/core/notifications/grouped_message_notification.dart';
 import 'package:medcollab_app/core/notifications/notification_reply_sender.dart';
@@ -19,7 +20,7 @@ import 'package:medcollab_app/features/auth/data/repositories/user_repository.da
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await FirebaseOptionsEnv.initialize();
   } catch (_) {
     // Firebase not configured on this build.
   }
@@ -169,7 +170,7 @@ class FcmService {
     if (kIsWeb) return;
 
     try {
-      await Firebase.initializeApp();
+      await FirebaseOptionsEnv.initialize();
       _firebaseReady = true;
     } catch (e, st) {
       debugPrint('FCM: Firebase not configured — push disabled ($e)');
@@ -215,15 +216,9 @@ class FcmService {
 
     try {
       await _requestPermissions();
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token == null || token.isEmpty) {
-        debugPrint('FCM: no device token yet');
-        return;
-      }
-      await _storage.saveFcmToken(token);
-      await _userRepository.registerFcmToken(token);
-      debugPrint('FCM: token registered with API');
 
+      // Listen first: on iOS the first FCM token often arrives only after
+      // Apple's APNs token, i.e. after getToken() below has already failed.
       _tokenRefreshSub?.cancel();
       _tokenRefreshSub =
           FirebaseMessaging.instance.onTokenRefresh.listen((newToken) async {
@@ -234,6 +229,29 @@ class FcmService {
           debugPrint('FCM: token refresh register failed: $e');
         }
       });
+
+      // iOS: FCM can issue a token only once APNs has given one to the app
+      // (asking earlier throws "apns-token-not-set"). Wait up to ~10 s.
+      if (!kIsWeb && Platform.isIOS) {
+        String? apns;
+        for (var i = 0; i < 20 && apns == null; i++) {
+          apns = await FirebaseMessaging.instance.getAPNSToken();
+          if (apns == null) await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+        if (apns == null) {
+          debugPrint('FCM: no APNs token yet (simulator, or push not enabled) — will register on refresh');
+          return;
+        }
+      }
+
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) {
+        debugPrint('FCM: no device token yet');
+        return;
+      }
+      await _storage.saveFcmToken(token);
+      await _userRepository.registerFcmToken(token);
+      debugPrint('FCM: token registered with API');
     } catch (e) {
       debugPrint('FCM: registerTokenWithBackend failed: $e');
     }
