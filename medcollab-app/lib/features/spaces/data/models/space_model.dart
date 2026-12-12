@@ -11,6 +11,7 @@ class SpaceModel extends Equatable {
     this.inviteCode,
     this.channels = const [],
     this.myRole = SpaceRole.member,
+    this.avatarUrl,
   });
 
   factory SpaceModel.fromJson(Map<String, dynamic> json) {
@@ -29,6 +30,7 @@ class SpaceModel extends Equatable {
               .toList()
           : const [],
       myRole: SpaceRole.fromString(json['myRole'] as String?),
+      avatarUrl: (json['avatarUrl'] as String?)?.trim().isNotEmpty == true ? json['avatarUrl'] as String : null,
     );
   }
 
@@ -40,7 +42,10 @@ class SpaceModel extends Equatable {
   final List<ChannelModel> channels;
   final SpaceRole myRole;
 
+  /// Community photo (beta 12-13); null = default group icon.
+  final String? avatarUrl;
+
   @override
   List<Object?> get props =>
-      [id, name, type, description, inviteCode, channels, myRole];
+      [id, name, type, description, inviteCode, channels, myRole, avatarUrl];
 }

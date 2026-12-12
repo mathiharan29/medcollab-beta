@@ -358,9 +358,17 @@ const updateSpace = asyncHandler(async (req, res) => {
   if (!space.isAdmin(req.user._id)) return respond.forbidden(res, 'Admins only');
 
   const previousName = space.name;
+  // Community photo (beta 12-13): only files stored by Vocle, or null to go
+  // back to the default icon. Was stored unchecked.
+  if (req.body.avatarUrl !== undefined && req.body.avatarUrl !== null && req.body.avatarUrl !== '') {
+    const { isTrustedMediaUrl } = require('../../utils/trustedMedia');
+    if (!isTrustedMediaUrl(req.body.avatarUrl, req)) {
+      return respond.badRequest(res, 'Photo must be uploaded to Vocle first');
+    }
+  }
   const allowed = ['name', 'description', 'settings', 'avatarUrl'];
   allowed.forEach((f) => {
-    if (req.body[f] !== undefined) space[f] = req.body[f];
+    if (req.body[f] !== undefined) space[f] = f === 'avatarUrl' && !req.body[f] ? null : req.body[f];
   });
 
   await space.save();

@@ -228,6 +228,20 @@ const messageSchema = new mongoose.Schema(
       },
     ],
 
+    // ── Played receipts (voice messages, beta 12-13) ──────────────────────
+    // Who listened to an audio message, like WhatsApp's blue microphone.
+    // Only the people who played it; the sender never appears here.
+    playedBy: {
+      type: [
+        {
+          userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+          playedAt: { type: Date, default: Date.now },
+          _id: false,
+        },
+      ],
+      default: undefined,
+    },
+
     // ── Editing ───────────────────────────────────────────────────────────
     isEdited: {
       type: Boolean,

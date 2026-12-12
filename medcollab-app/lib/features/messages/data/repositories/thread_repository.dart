@@ -37,6 +37,7 @@ class ThreadRepository extends BaseRepository {
     required String channelId,
     required String rootMessageId,
     required String text,
+    List<String> mentions = const [],
   }) {
     return execute(
       () => apiClient.post(
@@ -44,6 +45,8 @@ class ThreadRepository extends BaseRepository {
         data: {
           'type': 'text',
           'content': {'text': text},
+          // Beta 12-13 (item 13): @mentions inside a thread notify people.
+          if (mentions.isNotEmpty) 'mentions': mentions,
         },
         parser: (json) =>
             parseNested(json, 'message', MessageModel.fromJson),

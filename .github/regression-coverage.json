@@ -1,14 +1,17 @@
 {
   "schemaVersion": 1,
-  "change": "beta 12-12: API latency (parallel DB work, single auth per request, /me without second read, lastSeenAt throttle, background writes), Alerts filter pages/pills, swipe edge rule, colour theme tokens, proactive token renewal, server-down message, prefetch queue",
-  "newFeature": false,
+  "change": "beta 12-13: voice played receipts, default request note, Needl/community photos, pinned chats, thread @mentions, support email alert, Haiku assistant, notification history pruning, resilient DM tab, multi-emoji picker, multilingual speech, bubble spacing, Needl member card",
+  "newFeature": true,
   "securityRelevant": true,
-  "reviewReason": "Server request paths for messages, DMs, groups, chat info and /me were restructured for speed with identical response bodies; the auth middleware changed (single check per request). Behaviour-level additions are tested under proposed IDs listed in docs/qa/VOCLE_VERIFIER_SPEC.md section 3 because the catalog is frozen (finding F2).",
+  "reviewReason": "New endpoints (POST /messages/:id/played, PUT /users/me/pins) and new writable fields (channel.avatarUrl, space.avatarUrl validated) with access checks; request-note default changes an observable value. New behaviours are covered by medcollab-backend/tests/api/beta-1213.test.mjs and medcollab-app/test/beta_1213_test.dart and proposed as catalog cases in docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 (catalog frozen, finding F2).",
   "testcaseIds": [
     "FR-MSG-01",
     "FR-DM-01",
     "FR-SPC-01",
     "FR-CH-01",
+    "FR-REQ-01",
+    "FR-THR-01",
+    "FR-SOC-01",
     "FR-NOT-06",
     "FR-NAV-02",
     "FR-NAV-03",
@@ -18,5 +21,5 @@
   "securityWorkflow": ".github/workflows/vocle-data-security.yml",
   "localCommand": "cd medcollab-app && flutter test; powershell -File medcollab-backend/tests/api/run.ps1; node tests/functional-regression/scripts/run-backend.mjs (VOCLE_SCOPE=backend-all)",
   "ciWorkflow": ".github/workflows/vocle-functional-regression.yml",
-  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.0.0"
+  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 section 6"
 }

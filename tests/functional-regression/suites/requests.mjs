@@ -40,8 +40,13 @@ const cases = [{
     const requests = [];
     for (const [person, introMessage] of [[d, ''], [e, 'X'.repeat(280)], [f, 'Synthetic declined intro']]) {
       const created = await request('/api/message-requests', { method: 'POST', token: a.token, body: { toUserId: person.userId, introMessage }, expectedStatus: 201 });
-      assert.equal(created.data.request.introMessage, introMessage);
-      requests.push({ person, introMessage, id: created.data.request.id });
+      const stored = created.data.request.introMessage;
+      // Product decision beta 12-13 (#16): a request always carries a note —
+      // an empty one becomes the server's default "Hi, I'm …" note.
+      // Proposed for review in docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 §6.
+      if (introMessage) assert.equal(stored, introMessage);
+      else assert.match(stored, /^Hi, I'm .+\. I'd like to connect on Vocle\.$/);
+      requests.push({ person, introMessage: stored, id: created.data.request.id });
     }
     const rejected = await request('/api/message-requests', { method: 'POST', token: a.token, body: { toUserId: f.userId, introMessage: 'Y'.repeat(281) }, expectedStatus: 400 });
     assert.equal(rejected.payload.success, false);

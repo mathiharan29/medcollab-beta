@@ -42,12 +42,10 @@ abstract final class AppDecorations {
         bottomLeft: Radius.circular(12),
         bottomRight: Radius.circular(12),
       ),
-      border: Border(
-        left: BorderSide(color: rule, width: 3),
-        top: BorderSide(color: rule, width: 0.5),
-        right: BorderSide(color: rule, width: 0.5),
-        bottom: BorderSide(color: rule, width: 0.5),
-      ),
+      // Beta 12-13 (item 5): the 3 px accent stripe on the left of every
+      // received bubble read as a gap in front of each message. One even
+      // hairline border, like professional messengers.
+      border: Border.all(color: rule.withValues(alpha: AppColors.isDark ? 0.35 : 0.28), width: 0.6),
       boxShadow: [
         BoxShadow(
           color: Colors.black.withValues(alpha: AppColors.isDark ? 0.18 : 0.04),

@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 const asyncHandler = require('../../utils/asyncHandler');
 const { respond } = require('../../utils/apiResponse');
 const logger = require('../../utils/logger');
+const { notifySupportTicket } = require('../../services/supportMail.service');
 
 const ticketSchema = new mongoose.Schema(
   {
@@ -59,6 +60,8 @@ const createBug = asyncHandler(async (req, res) => {
   });
 
   logger.info(`Support bug filed by ${req.user._id}: ${ticket.title}`);
+  // Team inbox alert (beta 12-13, item 7) — after saving, never blocks.
+  notifySupportTicket(ticket.toObject()).catch(() => {});
   return respond.created(res, 'Bug report received', {
     ticketId: ticket._id,
   });
@@ -81,6 +84,8 @@ const createFeature = asyncHandler(async (req, res) => {
   });
 
   logger.info(`Support feature filed by ${req.user._id}: ${ticket.title}`);
+  // Team inbox alert (beta 12-13, item 7) — after saving, never blocks.
+  notifySupportTicket(ticket.toObject()).catch(() => {});
   return respond.created(res, 'Feature request received', {
     ticketId: ticket._id,
   });
@@ -102,6 +107,8 @@ const createFeedback = asyncHandler(async (req, res) => {
   });
 
   logger.info(`Support feedback filed by ${req.user._id}: ${ticket.title}`);
+  // Team inbox alert (beta 12-13, item 7) — after saving, never blocks.
+  notifySupportTicket(ticket.toObject()).catch(() => {});
   return respond.created(res, 'Feedback received', {
     ticketId: ticket._id,
   });

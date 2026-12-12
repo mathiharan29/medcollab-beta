@@ -156,6 +156,13 @@ const userSchema = new mongoose.Schema(
       default: false, // true after completing profile setup
     },
 
+    // Chats pinned to the top of this doctor's lists (beta 12-13): DM, Needl,
+    // channel (channel ids) or community (space ids). Newest pin first.
+    pinnedChats: {
+      type: [String],
+      default: [],
+    },
+
     // Soft deactivation — admin can disable an account without deleting it
     isActive: {
       type: Boolean,
@@ -279,6 +286,7 @@ userSchema.methods.toPublicProfile = function () {
     lastSeenAt: this.lastSeenAt,
     isOnboarded: this.isOnboarded,
     isVerified: this.isVerified,
+    pinnedChats: this.pinnedChats || [],
   };
 };
 

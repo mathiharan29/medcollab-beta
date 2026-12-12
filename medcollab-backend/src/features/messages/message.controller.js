@@ -833,8 +833,50 @@ const markAsRead = asyncHandler(async (req, res) => {
   return respond.ok(res, 'Messages marked as read');
 });
 
+/**
+ * POST /api/channels/:channelId/messages/:id/played
+ * The caller listened to a voice message (beta 12-13) — WhatsApp's blue
+ * microphone. Idempotent: the first play is kept. Never the sender's own
+ * message. Honours "read receipts off" (no record, still 200).
+ */
+const markPlayed = asyncHandler(async (req, res) => {
+  const access = await resolveChannelAccess(req, res);
+  if (!access) return;
+
+  const message = await Message.findById(req.params.id).select('channelId senderId type isDeleted playedBy');
+  if (!message) return respond.notFound(res, 'Message not found');
+  if (!assertMessageInChannel(message, req.params.channelId, res)) return;
+  if (message.type !== MESSAGE_TYPES.AUDIO || message.isDeleted) {
+    return respond.badRequest(res, 'Only voice messages can be marked as played');
+  }
+  if (String(message.senderId) === String(req.user._id)) {
+    return respond.ok(res, 'Own message — not recorded', { playedBy: message.playedBy || [] });
+  }
+  if (req.user.notifications?.readReceiptsEnabled === false) {
+    return respond.ok(res, 'Read receipts disabled — skipped', { playedBy: message.playedBy || [] });
+  }
+
+  const now = new Date();
+  // Atomic and idempotent: only adds the caller if not already there; a
+  // played voice message is also seen (DM read receipt).
+  const updated = await Message.findOneAndUpdate(
+    { _id: message._id, 'playedBy.userId': { $ne: req.user._id } },
+    { $push: { playedBy: { userId: req.user._id, playedAt: now } } },
+    { returnDocument: 'after', projection: { playedBy: 1 } }
+  ).lean();
+  if (access.channel.type === CHANNEL_TYPES.DIRECT) {
+    await Message.updateOne(
+      { _id: message._id, 'readBy.userId': { $ne: req.user._id } },
+      { $push: { readBy: { userId: req.user._id, readAt: now } } }
+    );
+  }
+  const playedBy = (updated || (await Message.findById(message._id).select('playedBy').lean()))?.playedBy || [];
+  if (updated) emitMessageUpdated(req.params.channelId, message._id, { playedBy });
+  return respond.ok(res, 'Voice message played', { playedBy });
+});
+
 module.exports = {
   getMessages, sendMessage, getThread, replyToThread,
   editMessage, deleteMessage, toggleReaction, markAsRead, clearChat,
-  setTranscript, personalVisibility,
+  setTranscript, personalVisibility, markPlayed,
 };

@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:medcollab_app/core/chat/pinned_chats.dart';
 import 'package:medcollab_app/core/constants/socket_events.dart';
 import 'package:medcollab_app/core/di/app_dependencies.dart';
+import 'package:medcollab_app/core/notifications/grouped_message_notification.dart';
 import 'package:medcollab_app/core/presence/presence_cubit.dart';
 import 'package:medcollab_app/core/realtime/hub_refresh_signal.dart';
 import 'package:medcollab_app/core/realtime/typing_presence.dart';
@@ -29,6 +31,7 @@ import 'package:medcollab_app/shared/presentation/widgets/app_empty_state.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_skeleton.dart';
 import 'package:medcollab_app/shared/presentation/widgets/dm_row.dart';
 import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
+import 'package:medcollab_app/shared/presentation/widgets/group_photo.dart';
 import 'package:medcollab_app/shared/presentation/widgets/group_row.dart';
 import 'package:medcollab_app/shared/presentation/widgets/subgroup_row.dart';
 
@@ -120,6 +123,7 @@ class _MessagesHubPageState extends State<MessagesHubPage>
 
   void _reload([Set<_Part> parts = _Part.all]) {
     final deps = AppDependencies.instance;
+    unawaited(PinnedChats.instance.ensureLoaded());
     setState(() {
       if (parts.contains(_Part.spaces)) {
         _spacesFuture = deps.spaceRepository.getMySpaces();
@@ -140,7 +144,9 @@ class _MessagesHubPageState extends State<MessagesHubPage>
             .listRequests(direction: 'received', status: 'pending')
             .catchError((_) => <MessageRequestModel>[]);
       }
-      _draftIdsFuture = deps.draftMessageService.draftChannelIds();
+      _draftIdsFuture = deps.draftMessageService
+          .draftChannelIds()
+          .catchError((_) => <String>{});
       if (parts.contains(_Part.unread)) {
         _unreadByChannelFuture = _loadUnreadByChannel();
       }
@@ -151,7 +157,12 @@ class _MessagesHubPageState extends State<MessagesHubPage>
     try {
       final page = await AppDependencies.instance.notificationRepository
           .getRecentNotificationsShared();
-      return unreadCountsByChannel(page.notifications);
+      final counts = unreadCountsByChannel(page.notifications);
+      // Chats with nothing unread lose their shade history (beta 12-13 item 1).
+      unawaited(GroupedMessageNotification.pruneRead(
+        {for (final e in counts.entries) if (e.value > 0) e.key},
+      ));
+      return counts;
     } catch (_) {
       return const {};
     }
@@ -179,7 +190,10 @@ class _MessagesHubPageState extends State<MessagesHubPage>
             onCompose: () => context.push(AppRoutes.startDm),
           ),
           Expanded(
-            child: TabBarView(
+            // Re-sort the lists when a chat is pinned / unpinned (item 15).
+            child: ListenableBuilder(
+              listenable: PinnedChats.instance,
+              builder: (context, _) => TabBarView(
               controller: _tabController,
               children: [
                 _DirectTab(
@@ -202,6 +216,7 @@ class _MessagesHubPageState extends State<MessagesHubPage>
                   onReload: _reload,
                 ),
               ],
+            ),
             ),
           ),
         ],
@@ -333,7 +348,10 @@ class _NeedlTab extends StatelessWidget {
         final allDms = snapshot.data![0] as List<ChannelModel>;
         final draftIds = snapshot.data![1] as Set<String>;
         final unreadByChannel = snapshot.data![2] as Map<String, int>;
-        final needls = allDms.where((dm) => dm.isGroupDm).toList();
+        final needls = PinnedChats.instance.sortPinnedFirst(
+          allDms.where((dm) => dm.isGroupDm).toList(),
+          (dm) => dm.id,
+        );
 
         return RefreshIndicator(
           onRefresh: () async => onReload(),
@@ -383,24 +401,28 @@ class _NeedlTab extends StatelessWidget {
                             TypingPresence.instance.labelFor(needl.id);
                         return DMRow(
                           key: ValueKey('needl-${needl.id}'),
+                          pinned: PinnedChats.instance.isPinned(needl.id),
+                          onLongPress: () => showPinChatSheet(context, id: needl.id, name: needl.displayName),
                           name: needl.displayName,
                           preview: '$memberHint · $previewText',
                           imageUrl: null,
                           elevated: true,
-                          leading: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color:
-                                  AppColors.tealPrimary.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.hub_outlined,
-                              size: 20,
-                              color: AppColors.tealDark,
-                            ),
-                          ),
+                          leading: needl.avatarUrl != null
+                              ? GroupPhoto(url: needl.avatarUrl, size: 38, square: false)
+                              : Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.tealPrimary
+                                        .withValues(alpha: 0.14),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.hub_outlined,
+                                    size: 20,
+                                    color: AppColors.tealDark,
+                                  ),
+                                ),
                           timestamp: hasDraft
                               ? null
                               : _formatTimestamp(preview?.sentAt),
@@ -487,7 +509,10 @@ class _GroupsTab extends StatelessWidget {
             child: ErrorBanner(message: 'Could not load groups'),
           );
         }
-        final spaces = snapshot.data![0] as List<SpaceModel>;
+        final spaces = PinnedChats.instance.sortPinnedFirst(
+          snapshot.data![0] as List<SpaceModel>,
+          (s) => s.id,
+        );
         final unreadByChannel = snapshot.data![2] as Map<String, int>;
 
         if (spaces.isEmpty) {
@@ -532,6 +557,9 @@ class _GroupsTab extends StatelessWidget {
               return GroupRow(
                 key: ValueKey('group-${space.id}'),
                 name: space.name,
+                imageUrl: space.avatarUrl,
+                pinned: PinnedChats.instance.isPinned(space.id),
+                onLongPress: () => showPinChatSheet(context, id: space.id, name: space.name),
                 preview: preview,
                 timestamp: timestamp,
                 unreadCount: _spaceUnread(space, unreadByChannel),
@@ -641,7 +669,12 @@ class _SpaceSubgroupsPageState extends State<SpaceSubgroupsPage> {
     try {
       final page = await AppDependencies.instance.notificationRepository
           .getRecentNotificationsShared();
-      return unreadCountsByChannel(page.notifications);
+      final counts = unreadCountsByChannel(page.notifications);
+      // Chats with nothing unread lose their shade history (beta 12-13 item 1).
+      unawaited(GroupedMessageNotification.pruneRead(
+        {for (final e in counts.entries) if (e.value > 0) e.key},
+      ));
+      return counts;
     } catch (_) {
       return Map.of(_unreadByChannel);
     }
@@ -684,6 +717,10 @@ class _SpaceSubgroupsPageState extends State<SpaceSubgroupsPage> {
             b.lastMessage?.sentAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         return bt.compareTo(at);
       });
+    final sorted = PinnedChats.instance.sortPinnedFirst(channels, (c) => c.id);
+    channels
+      ..clear()
+      ..addAll(sorted);
 
     final top = MediaQuery.paddingOf(context).top;
 
@@ -809,6 +846,11 @@ class _SpaceSubgroupsPageState extends State<SpaceSubgroupsPage> {
                                 unreadCount: _unreadByChannel[channel.id] ?? 0,
                                 hasDraft: hasDraft,
                                 onTap: () => _openChannel(channel),
+                                pinned: PinnedChats.instance.isPinned(channel.id),
+                                onLongPress: () async {
+                                  await showPinChatSheet(context, id: channel.id, name: channel.displayName);
+                                  if (mounted) setState(() {});
+                                },
                               );
                             },
                           ),
@@ -851,6 +893,17 @@ class _DirectTab extends StatefulWidget {
 
 class _DirectTabState extends State<_DirectTab> {
   String? _busyRequestId;
+
+  /// Last list that loaded, shown (with a retry bar) when a refresh fails.
+  List<Object>? _lastData;
+  bool _autoRetried = false;
+  Timer? _retryTimer;
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _acceptRequest(MessageRequestModel request) async {
     if (_busyRequestId != null) return;
@@ -905,13 +958,30 @@ class _DirectTabState extends State<_DirectTab> {
         widget.unreadByChannelFuture,
       ]),
       builder: (context, snapshot) {
+        // Beta 12-13 (item 3): a slow or dropped request used to replace the
+        // whole tab with "Could not load direct messages." Now the last good
+        // list stays on screen with a small retry bar, the first failure is
+        // retried once automatically, and an empty failure offers Retry.
+        if (snapshot.hasData) {
+          _lastData = snapshot.data;
+          _autoRetried = false;
+        }
+        final failed = snapshot.hasError && snapshot.connectionState == ConnectionState.done;
+        if (failed && !_autoRetried) {
+          _autoRetried = true;
+          _retryTimer?.cancel();
+          _retryTimer = Timer(const Duration(seconds: 3), () {
+            if (mounted) widget.onReload();
+          });
+        }
+        final data = snapshot.hasData ? snapshot.data : _lastData;
+
         // Keep showing the previous list while a background refresh runs;
         // only the very first load shows the skeleton.
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
+        if (data == null && !failed) {
           return const AppListSkeleton();
         }
-        if (snapshot.hasError) {
+        if (data == null) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(AppGaps.screenH),
@@ -919,10 +989,17 @@ class _DirectTabState extends State<_DirectTab> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const ErrorBanner(
-                    message: 'Could not load direct messages.',
+                    message: 'Could not load your chats. Check your connection and try again.',
                   ),
                   const SizedBox(height: AppGaps.sectionGap),
-                  FilledButton(
+                  FilledButton.icon(
+                    key: const Key('dm-retry'),
+                    onPressed: widget.onReload,
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Retry'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
                     onPressed: () => context.push(AppRoutes.startDm),
                     child: const Text('New message'),
                   ),
@@ -932,12 +1009,29 @@ class _DirectTabState extends State<_DirectTab> {
           );
         }
 
-        final allDms = snapshot.data![0] as List<ChannelModel>;
-        final pending = snapshot.data![1] as List<MessageRequestModel>;
-        final draftIds = snapshot.data![2] as Set<String>;
-        final unreadByChannel = snapshot.data![3] as Map<String, int>;
+        final allDms = data[0] as List<ChannelModel>;
+        final pending = data[1] as List<MessageRequestModel>;
+        final draftIds = data[2] as Set<String>;
+        final unreadByChannel = data[3] as Map<String, int>;
+        final staleBar = failed
+            ? Material(
+                key: const Key('dm-stale-bar'),
+                color: AppColors.statusWarnTint,
+                borderRadius: BorderRadius.circular(10),
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.cloud_off_outlined, color: AppColors.statusWarning, size: 20),
+                  title: Text("Couldn't refresh — showing your last list", style: AppTextStyles.caption),
+                  trailing: TextButton(onPressed: widget.onReload, child: const Text('Retry')),
+                ),
+              )
+            : null;
         // Needls (3+ people) live under the Needl tab — keep Direct 1:1 / notes.
-        final dms = allDms.where((dm) => !dm.isGroupDm).toList();
+        // Pinned chats first (beta 12-13, item 15).
+        final dms = PinnedChats.instance.sortPinnedFirst(
+          allDms.where((dm) => !dm.isGroupDm).toList(),
+          (dm) => dm.id,
+        );
 
         if (dms.isEmpty && pending.isEmpty) {
           return _RefreshableEmpty(
@@ -965,6 +1059,7 @@ class _DirectTabState extends State<_DirectTab> {
               child: ListView(
                 padding: const EdgeInsets.all(AppGaps.screenH),
                 children: [
+                  if (staleBar != null) ...[staleBar, const SizedBox(height: AppGaps.itemGap)],
                   if (pending.isNotEmpty) ...[
                     Text(
                       'Message requests',
@@ -1111,6 +1206,8 @@ class _DirectTabState extends State<_DirectTab> {
                               TypingPresence.instance.labelFor(dm.id);
                           return DMRow(
                             key: ValueKey('dm-${dm.id}'),
+                            pinned: PinnedChats.instance.isPinned(dm.id),
+                            onLongPress: () => showPinChatSheet(context, id: dm.id, name: dm.displayName),
                             name: dm.displayName,
                             preview: previewText,
                             imageUrl: peer?.avatarUrl,

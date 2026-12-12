@@ -816,6 +816,11 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                           ? _spaceMembers
                           : (channel?.members ?? const []),
                       title: title,
+                      channelId: widget.channelId,
+                      photoUrl: channel?.avatarUrl,
+                      onPhotoChanged: (updated) {
+                        if (mounted) setState(() => _resolvedChannel = updated);
+                      },
                     );
                   } else if (_isDm) {
                     _showDmPeerCard(context, channel);
@@ -836,9 +841,19 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                           width: 1.5,
                         ),
                       ),
+                      // Beta 12-13 (items 12/14): a Needl shows its own photo
+                      // (or initials) — never a member's. Until the member
+                      // list is known (a Needl just created) no photo either.
                       child: AppAvatar(
                         name: title,
-                        imageUrl: isNeedlChat ? null : peer?.avatarUrl,
+                        imageUrl: isNeedlChat
+                            ? channel?.avatarUrl
+                            : (_isDm &&
+                                    (channel?.members.isEmpty ?? true) &&
+                                    _spaceMembers.isEmpty &&
+                                    channel?.peer == null)
+                                ? null
+                                : peer?.avatarUrl,
                         size: 36,
                         showPresence: _isDm && !isNeedlChat,
                         isOnline: peerOnline,

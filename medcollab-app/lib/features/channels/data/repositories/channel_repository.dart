@@ -109,6 +109,17 @@ class ChannelRepository extends BaseRepository {
     );
   }
 
+  /// Needl photo (beta 12-13): an uploaded URL, or null to remove it.
+  Future<ChannelModel> setNeedlPhoto(String channelId, String? url) {
+    return execute(
+      () => apiClient.put(
+        ApiEndpoints.renameChannel(channelId),
+        data: {'avatarUrl': url},
+        parser: (json) => parseNested(json, 'channel', ChannelModel.fromJson),
+      ),
+    );
+  }
+
   /// `GET /api/channels/:id/members`
   Future<List<UserModel>> getChannelMembers(String channelId) {
     return execute(

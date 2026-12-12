@@ -19,6 +19,7 @@ class ChannelModel extends Equatable {
     this.isNeedl = false,
     this.lastVoiceAt,
     this.lastVoiceSender,
+    this.avatarUrl,
   });
 
   factory ChannelModel.fromJson(Map<String, dynamic> json) {
@@ -51,8 +52,16 @@ class ChannelModel extends Equatable {
       isNeedl: json['isNeedl'] == true,
       lastVoiceAt: DateTime.tryParse(asJsonMap(json['lastVoice'])?['sentAt']?.toString() ?? '')?.toLocal(),
       lastVoiceSender: asJsonMap(json['lastVoice'])?['senderName']?.toString(),
+      avatarUrl: (json['avatarUrl'] as String?)?.trim().isNotEmpty == true ? json['avatarUrl'] as String : null,
     );
   }
+
+  /// Needl's own photo (beta 12-13); null = default group icon.
+  final String? avatarUrl;
+
+  /// The picture for this chat in lists and headers: a Needl shows its own
+  /// photo (or the group icon) — never one member's photo (item 14).
+  String? get photoUrl => isGroupDm ? avatarUrl : peer?.avatarUrl;
 
   final String id;
   final String? spaceId;
@@ -139,8 +148,10 @@ class ChannelModel extends Equatable {
     bool? isNeedl,
     DateTime? lastVoiceAt,
     String? lastVoiceSender,
+    String? avatarUrl,
   }) {
     return ChannelModel(
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       id: id ?? this.id,
       spaceId: spaceId ?? this.spaceId,
       name: name ?? this.name,
@@ -172,5 +183,6 @@ class ChannelModel extends Equatable {
         isNeedl,
         lastVoiceAt,
         lastVoiceSender,
+        avatarUrl,
       ];
 }

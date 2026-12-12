@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:medcollab_app/core/theme/app_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -52,7 +54,16 @@ class EmojiCatalog {
 }
 
 /// Bottom sheet; returns the chosen emoji or null.
-Future<String?> showEmojiPickerSheet(BuildContext context) async {
+///
+/// With [onPick] (beta 12-13, item 10) the sheet stays open: every tap is
+/// applied at once (inserted into the message, or a reaction toggled) and the
+/// doctor can pick several, then **Done**. [selected] marks emojis already
+/// chosen (your current reactions); a tap on one of them unselects it.
+Future<String?> showEmojiPickerSheet(
+  BuildContext context, {
+  void Function(String emoji)? onPick,
+  Set<String> selected = const {},
+}) async {
   final recent = await EmojiCatalog.recent();
   if (!context.mounted) return null;
   final picked = await showModalBottomSheet<String>(
@@ -60,19 +71,45 @@ Future<String?> showEmojiPickerSheet(BuildContext context) async {
     showDragHandle: true,
     isScrollControlled: true,
     backgroundColor: AppColors.surfaceCard,
-    builder: (ctx) => _EmojiSheet(recent: recent),
+    builder: (ctx) => _EmojiSheet(recent: recent, onPick: onPick, selected: selected),
   );
   if (picked != null) await EmojiCatalog.remember(picked);
   return picked;
 }
 
-class _EmojiSheet extends StatelessWidget {
-  const _EmojiSheet({required this.recent});
+class _EmojiSheet extends StatefulWidget {
+  const _EmojiSheet({required this.recent, this.onPick, this.selected = const {}});
 
   final List<String> recent;
+  final void Function(String emoji)? onPick;
+  final Set<String> selected;
+
+  @override
+  State<_EmojiSheet> createState() => _EmojiSheetState();
+}
+
+class _EmojiSheetState extends State<_EmojiSheet> {
+  late final Set<String> _selected = {...widget.selected};
+  int _picked = 0;
+
+  bool get _multi => widget.onPick != null;
+
+  void _tap(String e) {
+    if (!_multi) {
+      Navigator.pop(context, e);
+      return;
+    }
+    widget.onPick!(e);
+    unawaited(EmojiCatalog.remember(e));
+    setState(() {
+      _picked++;
+      if (!_selected.remove(e)) _selected.add(e);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final recent = widget.recent;
     final tabs = <(String, IconData, List<String>)>[
       if (recent.isNotEmpty) ('Recent', Icons.history, recent),
       ...EmojiCatalog.categories,
@@ -84,6 +121,25 @@ class _EmojiSheet extends StatelessWidget {
           length: tabs.length,
           child: Column(
             children: [
+              if (_multi)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _picked == 0 ? 'Pick one or more' : '$_picked picked',
+                          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('emoji-done'),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Done'),
+                      ),
+                    ],
+                  ),
+                ),
               TabBar(
                 isScrollable: true,
                 tabAlignment: TabAlignment.start,
@@ -113,10 +169,20 @@ class _EmojiSheet extends StatelessWidget {
                         itemCount: t.$3.length,
                         itemBuilder: (_, i) {
                           final e = t.$3[i];
+                          final on = _multi && _selected.contains(e);
                           return InkWell(
+                            key: Key('emoji-$e'),
                             borderRadius: BorderRadius.circular(8),
-                            onTap: () => Navigator.pop(context, e),
-                            child: Center(
+                            onTap: () => _tap(e),
+                            child: Container(
+                              decoration: on
+                                  ? BoxDecoration(
+                                      color: AppColors.tealTint,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: AppColors.tealDark),
+                                    )
+                                  : null,
+                              alignment: Alignment.center,
                               child: Text(e,
                                   style: const TextStyle(fontSize: 26)),
                             ),

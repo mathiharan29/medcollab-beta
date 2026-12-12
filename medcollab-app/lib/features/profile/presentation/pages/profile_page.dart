@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:medcollab_app/core/speech/speech_languages.dart';
+import 'package:medcollab_app/core/speech/speech_languages_sheet.dart';
 import 'package:medcollab_app/core/config/app_version.dart';
 import 'package:medcollab_app/core/config/env_config.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/chat_wallpaper.dart';
@@ -96,6 +98,19 @@ class ProfilePage extends StatelessWidget {
                           icon: Icons.palette_outlined,
                           label: 'Chat theme',
                           onTap: () => ChatWallpaperPage.open(context),
+                        ),
+                        const _RowDivider(),
+                        // Beta 12-13 (items 6/11): languages for transcripts
+                        // and the voice assistant (mixed speech).
+                        ListenableBuilder(
+                          listenable: SpeechLanguages.instance,
+                          builder: (context, _) => _SettingsRow(
+                            key: const Key('speech-languages-row'),
+                            icon: Icons.translate,
+                            label: 'Voice & transcript languages',
+                            subtitle: SpeechLanguages.instance.tags.map(SpeechLanguages.labelOf).join(' · '),
+                            onTap: () => showSpeechLanguagesSheet(context),
+                          ),
                         ),
                         const _RowDivider(),
                         _SettingsRow(
@@ -834,6 +849,7 @@ class _SettingsRow extends StatelessWidget {
     required this.onTap,
     this.iconColor,
     this.subtitle,
+    super.key,
   });
 
   final IconData icon;

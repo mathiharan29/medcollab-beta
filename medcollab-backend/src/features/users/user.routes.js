@@ -55,6 +55,13 @@ router.get('/me/needl', requireOnboarding, userController.getNeedl);
 router.put('/me', validateUpdateProfile, userController.updateMe);
 
 /**
+ * @route   PUT /api/users/me/pins
+ * @desc    Pin / unpin a chat or community to the top (beta 12-13)
+ * @body    { targetId: <24-hex channel or space id>, pinned: boolean }
+ */
+router.put('/me/pins', userController.setPinned);
+
+/**
  * @route   PUT /api/users/me/availability
  * @desc    Update availability status (On Call, In OT, Off Duty, etc.)
  * @access  Protected

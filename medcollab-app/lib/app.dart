@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:medcollab_app/core/chat/pinned_chats.dart';
 import 'package:medcollab_app/core/constants/app_constants.dart';
 import 'package:medcollab_app/core/di/app_dependencies.dart';
 import 'package:medcollab_app/core/lifecycle/app_lifecycle_handler.dart';
@@ -76,6 +77,8 @@ class _MedCollabAppState extends State<MedCollabApp> {
         listenWhen: (prev, next) => prev.user?.id != next.user?.id,
         listener: (_, state) {
           deps.navBadgesCubit.setUserId(state.user?.id);
+          // Pins belong to the account (beta 12-13): drop the previous one's.
+          PinnedChats.instance.reset();
         },
         child: AppLifecycleHandler(
           child: BlocBuilder<ThemeModeCubit, ThemeSettingsState>(

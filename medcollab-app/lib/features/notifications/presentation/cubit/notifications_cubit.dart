@@ -6,6 +6,7 @@ import 'package:medcollab_app/core/chat/active_chat_tracker.dart';
 import 'package:medcollab_app/core/state/safe_emit.dart';
 import 'package:medcollab_app/core/constants/socket_events.dart';
 import 'package:medcollab_app/core/error/app_exception.dart';
+import 'package:medcollab_app/core/notifications/grouped_message_notification.dart';
 import 'package:medcollab_app/core/socket/socket_client.dart';
 import 'package:medcollab_app/features/notifications/data/models/notification_model.dart';
 import 'package:medcollab_app/features/notifications/data/repositories/notification_repository.dart';
@@ -244,6 +245,7 @@ class NotificationsCubit extends Cubit<NotificationsState> with SafeEmit<Notific
     final hasUnread = state.notifications
         .any((n) => !n.read && n.metadata.channelId == channelId);
     if (!hasUnread) return;
+    unawaited(GroupedMessageNotification.clear(channelId));
     try {
       final serverUnread = await _repository.markReadByChannel(channelId);
       final updated = state.notifications
@@ -275,6 +277,7 @@ class NotificationsCubit extends Cubit<NotificationsState> with SafeEmit<Notific
   Future<void> markAllRead() async {
     try {
       await _repository.markAllAsRead();
+      unawaited(GroupedMessageNotification.pruneRead(const {}));
       final updated = state.notifications
           .map(
             (n) => AppNotificationModel(

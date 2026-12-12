@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:medcollab_app/core/theme/app_colors.dart';
 import 'package:medcollab_app/core/theme/app_radius.dart';
 import 'package:medcollab_app/core/theme/app_text_styles.dart';
+import 'package:medcollab_app/shared/presentation/widgets/group_photo.dart';
 
 /// Group list row for Messages → Groups (brief SCREEN 2).
 class GroupRow extends StatelessWidget {
@@ -11,9 +12,18 @@ class GroupRow extends StatelessWidget {
     this.timestamp,
     this.unreadCount = 0,
     this.onTap,
+    this.imageUrl,
+    this.pinned = false,
+    this.onLongPress,
     super.key,
   });
 
+  /// Pinned to the top of the list (beta 12-13).
+  final bool pinned;
+  final VoidCallback? onLongPress;
+
+  /// Community photo (beta 12-13); null = default group icon.
+  final String? imageUrl;
   final String name;
   final String preview;
   final String? timestamp;
@@ -26,6 +36,7 @@ class GroupRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: const BorderRadius.all(Radius.circular(10)),
         child: Container(
           decoration: BoxDecoration(
@@ -39,19 +50,7 @@ class GroupRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(
-                  color: AppColors.navyPrimary,
-                  borderRadius: AppRadius.groupIcon,
-                ),
-                child: Icon(
-                  Icons.groups_outlined,
-                  color: AppColors.tealPrimary,
-                  size: 20,
-                ),
-              ),
+              GroupPhoto(url: imageUrl),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -77,8 +76,12 @@ class GroupRow extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (timestamp != null && timestamp!.isNotEmpty)
-                    Text(timestamp!, style: AppTextStyles.timestamp),
+                  if (timestamp != null && timestamp!.isNotEmpty || pinned)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (pinned) Icon(Icons.push_pin, size: 13, color: AppColors.textMuted, semanticLabel: 'Pinned'),
+                      if (pinned && timestamp != null && timestamp!.isNotEmpty) const SizedBox(width: 4),
+                      if (timestamp != null && timestamp!.isNotEmpty) Text(timestamp!, style: AppTextStyles.timestamp),
+                    ]),
                   if (unreadCount > 0) ...[
                     const SizedBox(height: 4),
                     Container(

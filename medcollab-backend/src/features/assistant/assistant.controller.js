@@ -25,7 +25,14 @@ const { respond } = require('../../utils/apiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
 const logger = require('../../utils/logger');
 
-const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-5';
+// Beta 12-13: Claude Haiku 5.5 by default — the voice assistant turns short
+// spoken requests into tool calls (extraction, not deep reasoning), at high
+// volume and low latency: $0.10 / $0.50 per MTok (prompts ≤ 100K tokens).
+// Set ASSISTANT_MODEL=claude-sonnet-5-5 ($2 / $10) for harder requests.
+const MODEL = process.env.ASSISTANT_MODEL || 'claude-haiku-5-5';
+// Server-side refusal fallback exists for Opus 5.5 / Sonnet 5.5 / Fable, not
+// for Haiku 5.5 (a refusal there ends as a polite "can't help" reply below).
+const SUPPORTS_FALLBACK = /^claude-(opus-5|sonnet-5-5|fable-5|mythos-5)/.test(MODEL);
 const MAX_PEOPLE = 200;
 const MAX_CHATS = 120;
 
@@ -165,6 +172,11 @@ const SYSTEM = [
   'The earlier turns of this conversation are given to you: use them to resolve "that", "him", "the same", "again", "also" and follow-up questions.',
   'You are told which screen the doctor is on; "this chat" means that chat.',
   'You may call several tools when the doctor asked for several things.',
+  // Beta 12-13 (items 6/11): Indian doctors often mix languages.
+  'The doctor may speak English, an Indian language, or a mix of both in one sentence (e.g. Hinglish, Tanglish), and the speech-to-text may have written Indian-language words in Latin or native script. Understand the meaning in any of these.',
+  'Write message text in the same language and script the doctor used; do not translate it into English unless asked. Keep drug names, doses, lab values and abbreviations exactly as said.',
+  'Answer questions and clarifications in the language the doctor spoke.',
+  'If the speech-to-text looks garbled (words that make no sense together), ask a short clarification instead of guessing.',
 ].join('\n');
 
 const MAX_TURNS = 8;
@@ -356,10 +368,11 @@ const interpret = asyncHandler(async (req, res) => {
       max_tokens: 4000,
       // Voice needs a quick answer; this is extraction, not deep reasoning.
       output_config: { effort: 'low' },
-      // Server-side refusal fallback: a declined request is re-run on a
-      // fallback model instead of failing the doctor's request.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      // Server-side refusal fallback (only where the model supports it): a
+      // declined request is re-run on a fallback model instead of failing.
+      ...(SUPPORTS_FALLBACK
+        ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }
+        : {}),
       system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
       tools: TOOLS,
       messages: [{ role: 'user', content: userContent }],

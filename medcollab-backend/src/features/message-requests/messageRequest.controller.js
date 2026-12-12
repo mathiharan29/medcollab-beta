@@ -110,10 +110,20 @@ const createRequest = asyncHandler(async (req, res) => {
     });
   }
 
+  // Beta 12-13 (item 16): a request always carries a note so the receiver
+  // knows who is asking. Clients pre-fill "Hi …"; an empty note (old app,
+  // or cleared) gets a default one built from the sender's profile.
+  let note = (introMessage || '').trim().slice(0, 280);
+  if (!note) {
+    const me = req.user;
+    const who = [me.displayTitle, me.name].filter(Boolean).join(' ').trim() || 'a colleague';
+    const where = me.institution ? ` from ${me.institution}` : '';
+    note = `Hi, I'm ${who}${where}. I'd like to connect on Vocle.`.slice(0, 280);
+  }
   const request = await MessageRequest.create({
     fromUserId: callerId,
     toUserId,
-    introMessage: (introMessage || '').trim().slice(0, 280),
+    introMessage: note,
   });
 
   const populated = await MessageRequest.findById(request._id)

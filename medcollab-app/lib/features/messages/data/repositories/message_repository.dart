@@ -244,6 +244,16 @@ class MessageRepository extends BaseRepository {
     );
   }
 
+  /// The caller listened to a voice message (beta 12-13).
+  Future<void> markVoicePlayed({
+    required String channelId,
+    required String messageId,
+  }) {
+    return executeVoid(
+      () => apiClient.post('${ApiEndpoints.channelMessages(channelId)}/$messageId/played'),
+    );
+  }
+
   Future<List<MessageReaction>> toggleReaction({
     required String channelId,
     required String messageId,
