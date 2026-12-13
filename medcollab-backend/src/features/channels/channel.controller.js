@@ -124,7 +124,36 @@ const updateChannel = asyncHandler(async (req, res) => {
       const name = String(req.body.name).trim().slice(0, 80);
       channel.name = name || null;
     }
+    // Needl photo (beta 12-13): any member may set or remove it; only our
+    // own stored files are accepted.
+    const isNeedlChannel = (channel.members || []).length > 2;
+    let photoChanged = null; // 'set' | 'removed'
+    if (req.body.avatarUrl !== undefined) {
+      if (!isNeedlChannel) return respond.badRequest(res, 'Only a Needl has its own photo');
+      if (req.body.avatarUrl === null || req.body.avatarUrl === '') {
+        if (channel.avatarUrl) photoChanged = 'removed';
+        channel.avatarUrl = null;
+      } else {
+        const { isTrustedMediaUrl } = require('../../utils/trustedMedia');
+        if (!isTrustedMediaUrl(req.body.avatarUrl, req)) {
+          return respond.badRequest(res, 'Photo must be uploaded to Vocle first');
+        }
+        channel.avatarUrl = String(req.body.avatarUrl).trim();
+        photoChanged = 'set';
+      }
+    }
     await channel.save();
+    if (photoChanged) {
+      await sys.postSystemMessage({
+        channel,
+        actor: req.user,
+        event: sys.SYSTEM_EVENTS.GROUP_RENAMED,
+        text: photoChanged === 'set'
+          ? `${sys.personName(req.user)} changed the group photo`
+          : `${sys.personName(req.user)} removed the group photo`,
+        notifyUserIds: channel.members.map((m) => m.toString()),
+      });
+    }
     const after = (channel.name || '').trim();
     // Needl (3+ people) rename → activity line, like a WhatsApp group.
     if (after && after !== before && (channel.members || []).length > 2) {
@@ -142,7 +171,7 @@ const updateChannel = asyncHandler(async (req, res) => {
         'name displayTitle role speciality avatarUrl availability lastSeenAt'
       )
       .lean();
-    return respond.ok(res, 'Conversation renamed', {
+    return respond.ok(res, photoChanged ? 'Group photo updated' : 'Conversation renamed', {
       channel: enrichDM(populated, req.user._id),
     });
   }

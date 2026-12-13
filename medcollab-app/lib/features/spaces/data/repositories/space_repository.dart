@@ -158,6 +158,13 @@ class SpaceRepository extends BaseRepository {
     );
   }
 
+  /// Community photo (beta 12-13, admins): an uploaded URL or null.
+  Future<void> setSpacePhoto(String spaceId, String? url) {
+    return executeVoid(
+      () => apiClient.put(ApiEndpoints.spaceById(spaceId), data: {'avatarUrl': url}),
+    ).whenComplete(SharedFetch.invalidateAll);
+  }
+
   /// `GET /api/spaces/invite/:code`
   Future<SpaceInvitePreview> previewInvite(String code) {
     return execute(

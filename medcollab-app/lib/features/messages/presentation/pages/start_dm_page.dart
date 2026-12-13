@@ -531,6 +531,7 @@ class _StartDmPageState extends State<StartDmPage> {
       explanation: 'They will see your name and this note. Chat opens only '
           'after they accept — no Seen until then.',
       hintText: 'Optional — e.g. ICU R2 from AIIMS, need a consult',
+      peerName: user.displayName,
     );
     if (intro == null || !mounted) return;
 

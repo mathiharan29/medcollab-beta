@@ -207,6 +207,12 @@ router.post(
 );
 
 /**
+ * @route   POST /api/channels/:channelId/messages/:id/played
+ * @desc    The caller listened to a voice message (sender sees "Played")
+ */
+router.post('/:id/played', validateMongoId('id'), messageController.markPlayed);
+
+/**
  * @route   POST /api/channels/:channelId/messages/read
  * @desc    Mark messages as read (for DMs — updates read receipts)
  * @access  Protected + Channel member

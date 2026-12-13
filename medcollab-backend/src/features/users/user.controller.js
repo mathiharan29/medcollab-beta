@@ -545,8 +545,37 @@ const getNeedl = asyncHandler(async (req, res) => {
   return respond.ok(res, 'Needl threads', { threads });
 });
 
+/**
+ * PUT /api/users/me/pins — pin / unpin a chat or community (beta 12-13).
+ * Only ids the caller can actually see (a channel they may open, or a
+ * community they belong to). At most 10 pins; the newest goes first.
+ */
+const MAX_PINS = 10;
+const setPinned = asyncHandler(async (req, res) => {
+  const targetId = String(req.body.targetId || '');
+  const pinned = req.body.pinned !== false;
+  if (!/^[a-f0-9]{24}$/i.test(targetId)) return respond.badRequest(res, 'Invalid chat');
+
+  const current = (req.user.pinnedChats || []).map(String).filter((id) => id !== targetId);
+  if (pinned) {
+    const { canAccessChannel } = require('../../utils/channelAccess');
+    const Space = require('../spaces/space.model');
+    const [channelOk, space] = await Promise.all([
+      canAccessChannel(req.user._id, targetId),
+      Space.findOne({ _id: targetId, 'members.userId': req.user._id, isActive: true }).select('_id').lean(),
+    ]);
+    if (!channelOk && !space) return respond.forbidden(res, 'You cannot pin that chat');
+    if (current.length >= MAX_PINS) {
+      return respond.badRequest(res, `You can pin up to ${MAX_PINS} chats`);
+    }
+    current.unshift(targetId);
+  }
+  await User.updateOne({ _id: req.user._id }, { $set: { pinnedChats: current } });
+  return respond.ok(res, pinned ? 'Pinned' : 'Unpinned', { pinnedChats: current });
+});
+
 module.exports = {
   getMe, updateMe, updateAvailability,
   registerFcmToken, getUserById, searchUsers, lookupByPhone, getNeedl,
-  getRelationship, usernameAvailable, matchContacts,
+  getRelationship, usernameAvailable, matchContacts, setPinned,
 };

@@ -7,9 +7,46 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:medcollab_app/core/theme/app_colors.dart';
 import 'package:medcollab_app/core/theme/app_text_styles.dart';
+import 'package:medcollab_app/features/messages/data/models/message_read_receipt.dart';
+import 'package:intl/intl.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/composer_parts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+
+/// WhatsApp-style "played" blue for a listened-to voice message.
+const Color playedBlue = Color(0xFF34B7F1);
+
+/// Who played one of my voice messages, with the time of the first play.
+void showPlayedBy(BuildContext context, List<MessageReadReceipt> playedBy) {
+  final fmt = DateFormat('d MMM, h:mm a');
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Played by', style: Theme.of(ctx).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final r in playedBy)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.mic, color: playedBlue, size: 20),
+                title: Text(r.user != null ? r.displayName : 'Played'),
+                trailing: r.readAt == null
+                    ? null
+                    : Text(fmt.format(r.readAt!.toLocal()), style: AppTextStyles.timestamp),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
 /// "1:05"
 String formatVoiceDuration(Duration d) {
@@ -592,8 +629,18 @@ class VoiceNoteBubble extends StatelessWidget {
     this.durationMs,
     this.waveform = const [],
     this.sending = false,
+    this.playedBy = const [],
+    this.onPlay,
     super.key,
   });
+
+  /// Who listened (beta 12-13). On the sender's own note the mic turns blue
+  /// ("Played", like WhatsApp); tap it to see who and when.
+  final List<MessageReadReceipt> playedBy;
+
+  /// Called when the play button is pressed (the chat records a first play
+  /// of someone else's note).
+  final VoidCallback? onPlay;
 
   final String messageId;
   final String? url;
@@ -652,11 +699,14 @@ class VoiceNoteBubble extends StatelessWidget {
                           padding: EdgeInsets.zero,
                           onPressed: url == null || url!.isEmpty
                               ? null
-                              : () => playback.toggle(
+                              : () {
+                                  onPlay?.call();
+                                  playback.toggle(
                                     messageId,
                                     url!,
                                     knownDuration: known,
-                                  ),
+                                  );
+                                },
                           icon: Icon(
                             playing
                                 ? Icons.pause_rounded
@@ -701,7 +751,19 @@ class VoiceNoteBubble extends StatelessWidget {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        Icon(Icons.mic, size: 13, color: muted),
+                        if (isMine && playedBy.isNotEmpty)
+                          InkWell(
+                            key: Key('voice-played-$messageId'),
+                            onTap: () => showPlayedBy(context, playedBy),
+                            borderRadius: BorderRadius.circular(6),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              const Icon(Icons.mic, size: 14, color: playedBlue),
+                              Text(' Played', style: AppTextStyles.timestamp.copyWith(color: playedBlue, fontWeight: FontWeight.w600)),
+                              const SizedBox(width: 4),
+                            ]),
+                          )
+                        else
+                          Icon(Icons.mic, size: 13, color: muted),
                         const SizedBox(width: 2),
                         Text(
                           label,

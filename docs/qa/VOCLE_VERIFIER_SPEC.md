@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Version** | **1.0.0** |
-| **Date** | 2026-12-12 |
+| **Version** | **1.1.0** |
+| **Date** | 2026-12-13 |
 | **For** | Sriram (QA / verifiers) |
 | **From** | Sanjay (app + server), beta round 12-12 |
-| **Applies to** | `master` after the 12-12 commit (app 1.0.0+37) and the iOS branch `feature/ios-support` |
+| **Applies to** | `master` after the 12-13 commit (app 1.0.0+38) and the iOS branch `feature/ios-support` |
 | **Status** | Draft for review — Sriram owns the verifiers, the catalog baseline and the decision ledger |
 
 ## Versioning of this document
@@ -141,8 +141,41 @@ Same Dart code; iOS project configured (permissions, background modes, push enti
 
 ---
 
+## 6. Round 12-13 additions (v1.1.0)
+
+### New / changed server contracts (envelope unchanged)
+| Area | Contract | Tested in |
+|---|---|---|
+| Voice played | `POST /api/channels/:channelId/messages/:id/played` → `{playedBy:[{userId, playedAt}]}`; idempotent; sender's own play not recorded (200); non-member 403; non-audio 400; read-receipts-off → 200 without recording; DM play also adds a `readBy` entry; emits `message_updated {messageId, playedBy}` | `medcollab-backend/tests/api/beta-1213.test.mjs` 13.1–13.3 |
+| Message model | `playedBy` (absent until someone plays) | same |
+| Message requests | empty `introMessage` → server writes `Hi, I'm <title name>[ from <institution>]. I'd like to connect on Vocle.` (≤ 280) | 16.1–16.2 — **may affect any verifier that asserts an empty note** |
+| Needl photo | `PUT /api/channels/:id {avatarUrl}` for a Needl (3+ members) by any member; `null`/`''` removes; only Vocle-stored media (`isTrustedMediaUrl`); 1:1 DM → 400; non-member → 403; activity line "changed/removed the group photo"; `avatarUrl` on channel payloads | 12.1–12.2 |
+| Community photo | `PUT /api/spaces/:id {avatarUrl}` admins only (403 otherwise), untrusted URL → 400 (was stored unchecked) | 14.1 |
+| Pins | `PUT /api/users/me/pins {targetId, pinned}` → `{pinnedChats}`; channel the caller can access or space they belong to; max 10 (400); invalid id 400; foreign 403; `GET /api/users/me` returns `pinnedChats` newest first | 15.1–15.2 |
+| Thread mentions | `POST …/messages/:id/reply` with `mentions` stores them and sends mention notifications (unchanged server path; the app now sends them) | 13.4 |
+| Support | bug/feature/feedback → 201 + `ticketId`; optional email alert when `RESEND_API_KEY` + `SUPPORT_EMAIL_TO` are set (never blocks, no phone number in the mail) | 7.1 |
+| Assistant | default model `claude-haiku-5-5` (`ASSISTANT_MODEL` overrides); server-side refusal fallback only for models that support it; prompt handles mixed-language speech | — (needs a key) |
+
+### App behaviours (stable keys)
+| Behaviour | Keys / text |
+|---|---|
+| Played mic on own voice note | `Key('voice-played-<messageId>')`, text " Played" |
+| Multi-emoji picker | `Key('emoji-<emoji>')`, `Key('emoji-done')`, "N picked" |
+| Request note pre-filled | `Key('request-note')` |
+| Pin sheet | `Key('pin-toggle')` ("Pin to top" / "Unpin") on long-press of a DM / Needl / community / channel row |
+| Group photo | `Key('needl-change-photo')`, `Key('space-photo')`, `Key('group-photo-gallery|camera|remove')` |
+| DM tab resilience | `Key('dm-stale-bar')`, `Key('dm-retry')` |
+| Languages | `Key('speech-languages-row')`, `Key('speech-lang-<tag>')`, `Key('speech-lang-save')` |
+| Needl member tap | `Key('needl-member-<userId>')` opens the profile card on top |
+
+### Proposed new catalog cases (for registration with the v1.0.0 ones)
+FR-VCE-17 voice played receipt · FR-REQ-07 default request note · FR-NDL-56 Needl photo · FR-SPC-07 community photo admin-only + trusted URL · FR-HOME-04 pinned chats · FR-THR-06 thread @mention · FR-NOT-08 shade history pruned after read · FR-SUP-05 support alert email (config-gated).
+
+---
+
 ## Changelog
 
 | Version | Date | Change |
 |---|---|---|
+| 1.1.0 | 2026-12-13 | Round 12-13: played receipts, request note default, Needl/community photos, pins, thread mentions, support email, Haiku assistant; new keys; 8 proposed cases (§6). MINOR: the default request note changes an observable value. |
 | 1.0.0 | 2026-12-12 | First version: run instructions as verified, findings F1–F8, proposed cases FR-AUTH-08 / NAV-06 / NAV-07 / NOT-07 / PRO-06, 12-12 contract changes, latency budgets, iOS verification scope. |

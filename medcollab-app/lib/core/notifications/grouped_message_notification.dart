@@ -142,9 +142,33 @@ class GroupedMessageNotification {
     } catch (_) {}
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       await prefs.remove('$_prefsPrefix$channelId');
     } catch (_) {}
   }
+
+  /// Beta 12-13 (item 1): forget the shade history of every chat the server
+  /// says has nothing unread for this doctor — read in the app, from Alerts,
+  /// or on another device — so the next push never re-shows old messages.
+  static Future<void> pruneRead(Set<String> unreadChannelIds) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      for (final key in prefs.getKeys().where((k) => k.startsWith(_prefsPrefix)).toList()) {
+        final channelId = key.substring(_prefsPrefix.length);
+        if (channelId.startsWith('solo-') || !unreadChannelIds.contains(channelId)) {
+          await prefs.remove(key);
+          try {
+            await plugin.cancel(_idFor(channelId), tag: channelId);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Lines older than this are never re-shown (a chat left unread for days
+  /// starts a fresh entry).
+  static const maxLineAge = Duration(hours: 24);
 
   static int _idFor(String key) => key.hashCode & 0x7fffffff;
 
@@ -155,7 +179,12 @@ class GroupedMessageNotification {
   }) async {
     final trimmed = text.trim();
     final prefs = await SharedPreferences.getInstance();
+    // Pushes are handled in a background isolate whose SharedPreferences
+    // cache does not see the main isolate's clear() (opening the chat): read
+    // the file again, or every old line comes back with the next push.
+    await prefs.reload();
     final stored = prefs.getString('$_prefsPrefix$key');
+    final oldest = DateTime.now().subtract(maxLineAge).millisecondsSinceEpoch;
     final lines = <_Line>[];
     if (stored != null && stored.isNotEmpty) {
       try {
@@ -176,6 +205,7 @@ class GroupedMessageNotification {
         }
       } catch (_) {}
     }
+    lines.removeWhere((l) => l.at < oldest);
     if (trimmed.isEmpty) return lines; // re-post as is
     lines.add(_Line(trimmed, DateTime.now().millisecondsSinceEpoch, mine: mine));
     final kept = lines.length > _maxLines

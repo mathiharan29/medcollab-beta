@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:medcollab_app/core/di/app_dependencies.dart';
 import 'package:medcollab_app/core/error/app_exception.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:medcollab_app/features/auth/data/models/user_model.dart';
+import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:medcollab_app/core/theme/app_colors.dart';
 
 /// Shared dialog: send a DM request (used from Start DM + group member sheet).
@@ -17,6 +20,7 @@ Future<bool> promptAndSendMessageRequest(
     explanation: 'Chat opens when they accept. They will see your name and '
         'this note.',
     hintText: 'Optional — e.g. ICU R2 from AIIMS, need a consult',
+    peerName: peerName,
   );
   if (intro == null || !context.mounted) return false;
 
@@ -61,15 +65,35 @@ Future<String?> showMessageRequestIntroDialog(
   required String title,
   required String explanation,
   required String hintText,
+  String? peerName,
 }) {
+  UserModel? me;
+  try {
+    me = context.read<AuthBloc>().state.user;
+  } catch (_) {}
   return showDialog<String>(
     context: context,
     builder: (_) => MessageRequestIntroDialog(
       title: title,
       explanation: explanation,
       hintText: hintText,
+      initialText: defaultRequestNote(me: me, peerName: peerName),
     ),
   );
+}
+
+/// Beta 12-13 (item 16): every request carries a friendly "Hi …" note, so
+/// the receiver always knows who is asking and why. Pre-filled, editable.
+String defaultRequestNote({UserModel? me, String? peerName}) {
+  final peer = (peerName ?? '').trim();
+  final greeting = peer.isEmpty ? 'Hi' : 'Hi $peer';
+  final name = me?.displayName.trim() ?? '';
+  final about = [
+    if (me != null && me.role.label.isNotEmpty) me.role.label,
+    if (me?.institution?.trim().isNotEmpty == true) me!.institution!.trim(),
+  ].join(', ');
+  final who = name.isEmpty ? '' : ", I'm $name${about.isEmpty ? '' : ' ($about)'}";
+  return "$greeting$who. I'd like to connect on Vocle.";
 }
 
 class MessageRequestIntroDialog extends StatefulWidget {
@@ -78,8 +102,10 @@ class MessageRequestIntroDialog extends StatefulWidget {
     required this.title,
     required this.explanation,
     required this.hintText,
+    this.initialText = '',
   });
 
+  final String initialText;
   final String title;
   final String explanation;
   final String hintText;
@@ -90,7 +116,7 @@ class MessageRequestIntroDialog extends StatefulWidget {
 }
 
 class _MessageRequestIntroDialogState extends State<MessageRequestIntroDialog> {
-  final _introController = TextEditingController();
+  late final _introController = TextEditingController(text: widget.initialText);
 
   @override
   void dispose() {
@@ -115,7 +141,8 @@ class _MessageRequestIntroDialogState extends State<MessageRequestIntroDialog> {
           const SizedBox(height: 12),
           TextField(
             controller: _introController,
-            maxLength: 140,
+            key: const Key('request-note'),
+            maxLength: 200,
             maxLines: 3,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(

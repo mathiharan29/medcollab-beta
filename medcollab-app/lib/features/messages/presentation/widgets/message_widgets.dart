@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:medcollab_app/features/messages/presentation/cubit/channel_chat_cubit.dart';
 import 'package:intl/intl.dart';
 import 'package:medcollab_app/core/constants/app_enums.dart';
 import 'package:medcollab_app/core/theme/app_colors.dart';
@@ -138,9 +140,8 @@ class MessageComposer extends StatelessWidget {
 
   Future<void> _showEmojiPicker(BuildContext context) async {
     // REQ 12: full tabbed picker with Recent (was 24 fixed emojis).
-    final emoji = await showEmojiPickerSheet(context);
-    if (emoji == null) return;
-    _insertAtCursor(emoji);
+    // Beta 12-13 (item 10): stays open so several emojis can be added.
+    await showEmojiPickerSheet(context, onPick: _insertAtCursor);
     focusNode?.requestFocus();
   }
 
@@ -608,10 +609,20 @@ class MessageBubble extends StatelessWidget {
     );
     if (!context.mounted || action == null) return;
     if (action == 'more-react') {
-      // REQ 12: any emoji, not a fixed 18.
+      // REQ 12: any emoji, not a fixed 18. Beta 12-13 (item 10): several
+      // reactions in one go — each tap toggles one; Done closes.
       if (!context.mounted) return;
-      final emoji = await showEmojiPickerSheet(context);
-      if (emoji != null) onReact?.call(emoji);
+      final mine = currentUserId == null
+          ? <String>{}
+          : {
+              for (final r in message.reactions)
+                if (r.reactedBy(currentUserId!)) r.emoji,
+            };
+      await showEmojiPickerSheet(
+        context,
+        selected: mine,
+        onPick: (emoji) => onReact?.call(emoji),
+      );
       return;
     }
     if (action.startsWith('react:')) {
@@ -799,7 +810,7 @@ void _showReactionPeople(
   String? currentUserId,
   VoidCallback? onRemoveMine,
 }) {
-  final openedAt = DateTime.now();
+  final openedAt = reactionSheetClock();
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -842,7 +853,7 @@ void _showReactionPeople(
                       ? TextButton(
                           key: const Key('reaction-remove-mine'),
                           onPressed: () {
-                            if (DateTime.now().difference(openedAt) < const Duration(milliseconds: 600)) return;
+                            if (reactionSheetClock().difference(openedAt) < const Duration(milliseconds: 600)) return;
                             Navigator.pop(ctx);
                             onRemoveMine();
                           },
@@ -929,6 +940,10 @@ class _FingerSwipeReplyState extends State<_FingerSwipeReply> {
   }
 }
 
+/// Clock for the who-reacted sheet's double-tap guard; tests replace it.
+@visibleForTesting
+DateTime Function() reactionSheetClock = DateTime.now;
+
 class MessageBubbleContent extends StatelessWidget {
   const MessageBubbleContent({
     required this.message,
@@ -968,7 +983,7 @@ class MessageBubbleContent extends StatelessWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: AppDecorations.bubble(isMine: isMine).copyWith(
         // Chat theme (REQ 2 / #4): own-bubble colour follows the theme.
         color: isMine ? ChatThemeScope.mineBubbleOf(context) : null,
@@ -1330,6 +1345,17 @@ class _MessageBody extends StatelessWidget {
         durationMs: message.content.durationMs,
         waveform: message.content.waveform,
         sending: message.localOnly,
+        playedBy: message.playedBy,
+        // Someone else's note: record the first play (sender sees "Played").
+        onPlay: isMine || message.localOnly
+            ? null
+            : () {
+                try {
+                  context.read<ChannelChatCubit>().markVoicePlayed(message.id);
+                } catch (_) {
+                  // Not inside a chat (e.g. a preview): nothing to record.
+                }
+              },
       );
     }
 

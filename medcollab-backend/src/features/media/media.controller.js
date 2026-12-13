@@ -16,7 +16,9 @@ const { background } = require('../../utils/background');
 
 const bumpUserStorage = (userId, deltaBytes) => {
   if (!userId || !deltaBytes) return;
-  background(User.updateOne({ _id: userId }, { $inc: { storageUsedBytes: deltaBytes } }), 'storageUsedBytes');
+  // Same call shape the media security self-test pins; `background` adds the
+  // error handling so a failed counter update can never crash the server.
+  background(User.findByIdAndUpdate(userId, { $inc: { storageUsedBytes: deltaBytes } }), 'storageUsedBytes');
 };
 
 const uploadBufferToCloudinary = (buffer, options) =>

@@ -17,8 +17,14 @@ class DMRow extends StatelessWidget {
     this.onTap,
     this.leading,
     this.elevated = false,
+    this.pinned = false,
+    this.onLongPress,
     super.key,
   });
+
+  /// Pinned to the top of the list (beta 12-13): shows a pin icon.
+  final bool pinned;
+  final VoidCallback? onLongPress;
 
   final String name;
   final String preview;
@@ -60,6 +66,7 @@ class DMRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: const BorderRadius.all(Radius.circular(10)),
         child: Container(
           decoration: BoxDecoration(
@@ -122,6 +129,10 @@ class DMRow extends StatelessWidget {
               if (timestamp != null && timestamp!.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(timestamp!, style: AppTextStyles.timestamp),
+              ],
+              if (pinned) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.push_pin, size: 14, color: AppColors.textMuted, semanticLabel: 'Pinned'),
               ],
               if (unreadCount > 0) ...[
                 const SizedBox(width: 8),

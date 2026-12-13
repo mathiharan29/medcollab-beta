@@ -1,5 +1,8 @@
 # MedCollab — Claude Code Context
 
+## Process
+**Read `AGENTS.md` first** — the build / test / version / release sequence every run follows (and keeps up to date).
+
 ## What this project is
 Medical collaboration platform for doctors (**product UI name: Vocle**). Replacing WhatsApp for clinical communication. Slack-like, built for Indian hospital workflows.
 

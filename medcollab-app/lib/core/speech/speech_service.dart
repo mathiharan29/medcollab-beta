@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:medcollab_app/core/speech/speech_languages.dart';
 
 /// What the phone can do with speech (issues 13 + 14).
 class SpeechCapabilities {
@@ -93,6 +94,11 @@ class PlatformSpeechService implements SpeechService {
   /// en-IN by default: Indian English names, drug names and accents.
   static const defaultLanguage = 'en-IN';
 
+  /// The doctor's primary language (Profile → Voice & transcript languages)
+  /// whenever a caller asks for the default.
+  static String _primary(String requested) =>
+      requested == defaultLanguage ? SpeechLanguages.instance.primary : requested;
+
   /// Words the recogniser should lean towards (Android 13+): the doctor's
   /// colleague and chat names, so "Bala" is not heard as "mama".
   List<String> hints = const [];
@@ -134,7 +140,7 @@ class PlatformSpeechService implements SpeechService {
     try {
       final text = await _channel.invokeMethod<String>(
         'transcribeFile',
-        {'path': wavPath, 'language': language},
+        {'path': wavPath, 'language': _primary(language), 'languages': SpeechLanguages.instance.tags},
       ).timeout(const Duration(minutes: 3));
       final t = text?.trim() ?? '';
       return t.isEmpty ? null : t;
@@ -176,7 +182,7 @@ class PlatformSpeechService implements SpeechService {
           out.add(SpeechError('error', '$e'));
           out.close();
         });
-        _channel.invokeMethod<void>('startListening', {'language': language, 'hints': hints.take(100).toList()}).catchError((Object e) {
+        _channel.invokeMethod<void>('startListening', {'language': _primary(language), 'languages': SpeechLanguages.instance.tags, 'hints': hints.take(100).toList()}).catchError((Object e) {
           out.add(SpeechError(e is PlatformException ? e.code : 'unavailable', '$e'));
           out.close();
         });

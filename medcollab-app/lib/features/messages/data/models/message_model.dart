@@ -137,6 +137,7 @@ class MessageModel extends Equatable {
     this.readBy = const [],
     this.reactions = const [],
     this.forwarded,
+    this.playedBy = const [],
   });
 
   factory MessageModel.fromJson(Map<String, dynamic> json) {
@@ -154,6 +155,7 @@ class MessageModel extends Equatable {
     final mentionsRaw = json['mentions'];
     final readByRaw = json['readBy'];
     final reactionsRaw = json['reactions'];
+    final playedRaw = json['playedBy'];
 
     return MessageModel(
       id: id.toString(),
@@ -202,8 +204,18 @@ class MessageModel extends Equatable {
               .toList()
           : const [],
       forwarded: ForwardInfo.fromJson(asJsonMap(json['forwarded'])),
+      playedBy: parsePlayedBy(playedRaw),
     );
   }
+
+  /// `playedBy` items are `{userId, playedAt}` (voice messages, beta 12-13).
+  static List<MessageReadReceipt> parsePlayedBy(Object? raw) => raw is List
+      ? raw
+          .map(asJsonMap)
+          .whereType<Map<String, dynamic>>()
+          .map((m) => MessageReadReceipt.fromJson({...m, 'readAt': m['playedAt'] ?? m['readAt']}))
+          .toList()
+      : const [];
 
   final String id;
   final String channelId;
@@ -223,6 +235,9 @@ class MessageModel extends Equatable {
   final List<String> mentions;
   final List<MessageReadReceipt> readBy;
   final List<MessageReaction> reactions;
+
+  /// Who listened to this voice message (beta 12-13: "Played").
+  final List<MessageReadReceipt> playedBy;
 
   /// Set when this message is a forwarded copy (beta 11-26).
   final ForwardInfo? forwarded;
@@ -272,6 +287,7 @@ class MessageModel extends Equatable {
     List<MessageReadReceipt>? readBy,
     List<MessageReaction>? reactions,
     ForwardInfo? forwarded,
+    List<MessageReadReceipt>? playedBy,
     bool clearReplyTo = false,
   }) {
     return MessageModel(
@@ -294,6 +310,7 @@ class MessageModel extends Equatable {
       readBy: readBy ?? this.readBy,
       reactions: reactions ?? this.reactions,
       forwarded: forwarded ?? this.forwarded,
+      playedBy: playedBy ?? this.playedBy,
     );
   }
 
@@ -317,6 +334,7 @@ class MessageModel extends Equatable {
         mentions,
         readBy,
         reactions,
+        playedBy,
         forwarded,
       ];
 }

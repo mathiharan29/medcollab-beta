@@ -64,6 +64,13 @@ const channelSchema = new mongoose.Schema(
       default: '',
     },
 
+    // Needl (group DM) photo, set by a member (beta 12-13). Null = the
+    // default group icon — never a member's own photo.
+    avatarUrl: {
+      type: String,
+      default: null,
+    },
+
     type: {
       type: String,
       enum: Object.values(CHANNEL_TYPES),

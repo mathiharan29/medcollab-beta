@@ -14,6 +14,7 @@ import 'package:medcollab_app/features/spaces/data/models/space_model.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_empty_state.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_skeleton.dart';
 import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
+import 'package:medcollab_app/shared/presentation/widgets/group_photo.dart';
 import 'package:medcollab_app/features/spaces/presentation/widgets/space_invite_share_sheet.dart';
 
 class SpaceDetailPage extends StatefulWidget {
@@ -62,6 +63,26 @@ class _SpaceDetailPageState extends State<SpaceDetailPage> {
     super.dispose();
   }
 
+  Future<void> _changePhoto(SpaceModel space) async {
+    try {
+      final picked = await pickGroupPhoto(context, hasPhoto: space.avatarUrl != null);
+      if (picked == null) return;
+      await AppDependencies.instance.spaceRepository
+          .setSpacePhoto(space.id, picked.isEmpty ? null : picked);
+      _reload();
+    } on ForbiddenException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Only community admins can change the photo')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update the community photo')),
+      );
+    }
+  }
+
   List<ChannelModel> _filterChannels(List<ChannelModel> channels, String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return channels;
@@ -82,16 +103,31 @@ class _SpaceDetailPageState extends State<SpaceDetailPage> {
           future: _spaceFuture,
           builder: (context, snapshot) {
             final space = snapshot.data;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+            return Row(
               children: [
-                Text(space?.name ?? 'Space'),
-                if (_memberCount != null)
-                  Text(
-                    '$_memberCount members',
-                    style: Theme.of(context).textTheme.labelSmall,
+                // Beta 12-13 (items 12/14): the community's own photo —
+                // the default group icon until an admin sets one.
+                InkWell(
+                  key: const Key('space-photo'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: space == null ? null : () => _changePhoto(space),
+                  child: GroupPhoto(url: space?.avatarUrl, size: 36),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(space?.name ?? 'Space', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      if (_memberCount != null)
+                        Text(
+                          '$_memberCount members',
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                    ],
                   ),
+                ),
               ],
             );
           },

@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:medcollab_app/core/speech/speech_languages.dart';
+import 'package:medcollab_app/core/chat/pinned_chats.dart';
 import 'package:medcollab_app/core/chat/chat_prefetcher.dart';
 import 'package:medcollab_app/core/speech/speech_service.dart';
 import 'package:medcollab_app/features/voice_bot/data/voice_bot_repository.dart';
@@ -93,6 +97,8 @@ class AppDependencies {
     spaceRepository = SpaceRepository(apiClient: apiClient);
     messageRepository = MessageRepository(apiClient: apiClient);
     chatPrefetcher = ChatPrefetcher(messageRepository);
+    PinnedChats.instance.attach(apiClient);
+    unawaited(SpeechLanguages.instance.load());
     speechService = PlatformSpeechService();
     assistantRepository = AssistantRepository(apiClient: apiClient);
     messageRequestRepository = MessageRequestRepository(apiClient: apiClient);

@@ -91,7 +91,7 @@ class ThreadCubit extends Cubit<ThreadState> with SafeEmit<ThreadState> {
   Future<void> _sendChain = Future.value();
   int _replySeq = 0;
 
-  Future<void> sendReply(String text) async {
+  Future<void> sendReply(String text, {List<String> mentions = const []}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
 
@@ -114,6 +114,7 @@ class ThreadCubit extends Cubit<ThreadState> with SafeEmit<ThreadState> {
           channelId: channelId,
           rootMessageId: rootMessageId,
           text: trimmed,
+          mentions: mentions,
         );
         if (reply.id.isNotEmpty) _seenReplyIds.add(reply.id);
         _replaceLocalReply(tempId, reply);

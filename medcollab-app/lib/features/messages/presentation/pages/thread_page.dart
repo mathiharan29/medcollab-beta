@@ -10,7 +10,9 @@ import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:medcollab_app/features/media/data/services/media_picker_service.dart';
 import 'package:medcollab_app/features/messages/data/models/message_model.dart';
 import 'package:medcollab_app/features/messages/presentation/cubit/thread_cubit.dart';
+import 'package:medcollab_app/features/messages/presentation/widgets/mention_composer.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/message_widgets.dart';
+import 'package:medcollab_app/features/auth/data/models/user_model.dart';
 import 'package:medcollab_app/features/spaces/data/models/channel_model.dart';
 import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
 
@@ -51,11 +53,24 @@ class _ThreadPageState extends State<ThreadPage> {
   Timer? _typingStopDebounce;
   bool _isTyping = false;
 
+  /// People who can be @mentioned in this thread (the chat's members).
+  List<UserModel> _mentionCandidates = const [];
+
   @override
   void initState() {
     super.initState();
     _textController.addListener(_onDraftChanged);
     _loadDraft();
+    _loadMentionCandidates();
+  }
+
+  Future<void> _loadMentionCandidates() async {
+    try {
+      final members = await AppDependencies.instance.channelRepository.getChannelMembers(widget.channelId);
+      if (mounted) setState(() => _mentionCandidates = members);
+    } catch (_) {
+      // Typing still works; only suggestions are missing.
+    }
   }
 
   void _onDraftChanged() {
@@ -306,15 +321,18 @@ class _ThreadPageState extends State<ThreadPage> {
                           controller: _textController,
                           cubit: cubit,
                           onTyping: _handleTyping,
-                          child: MessageComposer(
+                          // Beta 12-13 (item 13): @ suggestions + mention ids,
+                          // like the main chat (was a plain composer).
+                          child: MentionAwareComposer(
                             controller: _textController,
-                            hintText: 'Reply',
+                            mentionCandidates: _mentionCandidates,
+                            excludeSelfId: context.read<AuthBloc>().state.user?.id,
                             // Never block typing while something sends/uploads (beta feedback).
                             isBusy: false,
-                            onSend: (text) async {
+                            onSend: (text, mentions) async {
                               // Clear first: the reply shows instantly.
                               _textController.clear();
-                              unawaited(cubit.sendReply(text));
+                              unawaited(cubit.sendReply(text, mentions: mentions));
                               await _clearDraft();
                               _isTyping = false;
                               cubit.emitTypingStop();

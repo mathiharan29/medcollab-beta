@@ -14,8 +14,14 @@ class SubgroupRow extends StatelessWidget {
     this.unreadCount = 0,
     this.hasDraft = false,
     this.onTap,
+    this.pinned = false,
+    this.onLongPress,
     super.key,
   });
+
+  /// Pinned to the top of the list (beta 12-13).
+  final bool pinned;
+  final VoidCallback? onLongPress;
 
   final String name;
   final String preview;
@@ -71,6 +77,7 @@ class SubgroupRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: const BorderRadius.all(Radius.circular(10)),
         child: Container(
           decoration: BoxDecoration(
@@ -120,8 +127,12 @@ class SubgroupRow extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (timestamp != null && timestamp!.isNotEmpty)
-                    Text(timestamp!, style: AppTextStyles.timestamp),
+                  if (timestamp != null && timestamp!.isNotEmpty || pinned)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (pinned) Icon(Icons.push_pin, size: 13, color: AppColors.textMuted, semanticLabel: 'Pinned'),
+                      if (pinned && timestamp != null && timestamp!.isNotEmpty) const SizedBox(width: 4),
+                      if (timestamp != null && timestamp!.isNotEmpty) Text(timestamp!, style: AppTextStyles.timestamp),
+                    ]),
                   if (hasDraft) ...[
                     const SizedBox(height: 4),
                     Container(

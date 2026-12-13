@@ -15,6 +15,7 @@ import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/peer_profile_card.dart';
 import 'package:medcollab_app/features/spaces/data/models/channel_model.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_avatar.dart';
+import 'package:medcollab_app/shared/presentation/widgets/group_photo.dart';
 
 /// Slack-style add-people flow for a Needl / group DM.
 Future<void> showAddNeedlPeopleSheet(
@@ -415,8 +416,12 @@ Future<void> showNeedlMembersSheet(
   BuildContext context, {
   required List<UserModel> members,
   required String title,
+  String? channelId,
+  String? photoUrl,
+  void Function(ChannelModel updated)? onPhotoChanged,
 }) async {
   final selfId = context.read<AuthBloc>().state.user?.id ?? '';
+  var currentPhoto = photoUrl;
   final sorted = List<UserModel>.of(members)
     ..sort((a, b) {
       if (a.id == selfId) return -1;
@@ -438,6 +443,32 @@ Future<void> showNeedlMembersSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Beta 12-13 (item 12): the Needl's own photo, changeable by
+              // any member (default group icon until one is set).
+              if (channelId != null)
+                StatefulBuilder(
+                  builder: (ctx, setPhoto) => ListTile(
+                    key: const Key('needl-change-photo'),
+                    leading: GroupPhoto(url: currentPhoto, size: 44, icon: Icons.hub_outlined, square: false),
+                    title: Text(currentPhoto == null ? 'Add group photo' : 'Change group photo'),
+                    trailing: const Icon(Icons.photo_camera_outlined),
+                    onTap: () async {
+                      try {
+                        final picked = await pickGroupPhoto(sheetContext, hasPhoto: currentPhoto != null);
+                        if (picked == null) return;
+                        final updated = await AppDependencies.instance.channelRepository
+                            .setNeedlPhoto(channelId, picked.isEmpty ? null : picked);
+                        setPhoto(() => currentPhoto = updated.avatarUrl);
+                        onPhotoChanged?.call(updated);
+                      } catch (_) {
+                        if (!sheetContext.mounted) return;
+                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                          const SnackBar(content: Text('Could not update the group photo')),
+                        );
+                      }
+                    },
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 child: Column(
@@ -495,20 +526,24 @@ Future<void> showNeedlMembersSheet(
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      key: Key('needl-member-${user.id}'),
+                      // Beta 12-13 (item 4): the tap used to close this list
+                      // first and then show the card with a context from the
+                      // closed list — which was gone, so nothing appeared.
+                      // The card now opens on top; Back returns to the list.
                       onTap: isSelf
                           ? null
                           : () async {
-                              Navigator.pop(sheetContext);
+                              var shown = user;
                               try {
-                                final fresh = await AppDependencies
+                                shown = await AppDependencies
                                     .instance.memberRepository
                                     .getUserById(user.id);
-                                if (!context.mounted) return;
-                                await showPeerProfileCard(context, user: fresh);
                               } catch (_) {
-                                if (!context.mounted) return;
-                                await showPeerProfileCard(context, user: user);
+                                // Offline: show what we have.
                               }
+                              if (!sheetContext.mounted) return;
+                              await showPeerProfileCard(sheetContext, user: shown);
                             },
                     );
                   },

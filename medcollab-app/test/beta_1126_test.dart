@@ -215,6 +215,8 @@ void main() {
       ));
       await tester.tap(find.byKey(const Key('reaction-m1-👍')));
       expect(taps, ['👍']);
+      final opened = DateTime.now();
+      reactionSheetClock = () => opened;
       await tester.tap(find.byKey(const Key('reaction-m1-❤️')));
       await tester.pumpAndSettle();
       expect(taps, ['👍'], reason: 'one tap on your own emoji no longer removes it');
@@ -224,7 +226,10 @@ void main() {
       await tester.tap(find.text('You'), warnIfMissed: false);
       await tester.pump();
       expect(taps, ['👍'], reason: 'a quick second tap does not remove the reaction');
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+      // Move the guard's clock past 0.6 s (deterministic under load).
+      final later = DateTime.now().add(const Duration(seconds: 1));
+      reactionSheetClock = () => later;
+      addTearDown(() => reactionSheetClock = DateTime.now);
       await tester.tap(find.byKey(const Key('reaction-remove-mine')));
       await tester.pumpAndSettle();
       expect(taps, ['👍', '❤️'], reason: 'the Remove button removes it');

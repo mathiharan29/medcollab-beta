@@ -587,6 +587,18 @@ class ChannelChatCubit extends Cubit<ChannelChatState> with SafeEmit<ChannelChat
         _socketClient.onMapEvent(SocketEvents.messageUpdated).listen((data) {
       final messageId =
           data['messageId']?.toString() ?? data['_id']?.toString() ?? '';
+      // Voice message played (beta 12-13): the sender's mic turns blue.
+      if (messageId.isNotEmpty && data['playedBy'] is List) {
+        final index = state.messages.indexWhere((m) => m.id == messageId);
+        if (index >= 0) {
+          final updated = List<MessageModel>.from(state.messages);
+          updated[index] = updated[index].copyWith(
+            playedBy: MessageModel.parsePlayedBy(data['playedBy']),
+          );
+          emit(state.copyWith(messages: updated));
+        }
+        return;
+      }
       final reactionsRaw = data['reactions'];
       // While this phone still sends taps for the message, its own view is
       // newer than any echo; the last request's answer settles it.
@@ -765,6 +777,24 @@ class ChannelChatCubit extends Cubit<ChannelChatState> with SafeEmit<ChannelChat
 
   final Map<String, Future<void>> _reactionChain = {};
   final Map<String, int> _reactionPending = {};
+
+  final Set<String> _playedSent = {};
+
+  /// The doctor played someone else's voice message (beta 12-13): tell the
+  /// server once, so the sender sees "Played". Best effort, never an error.
+  Future<void> markVoicePlayed(String messageId) async {
+    if (_playedSent.contains(messageId)) return;
+    final index = state.messages.indexWhere((m) => m.id == messageId);
+    if (index < 0) return;
+    final m = state.messages[index];
+    if (m.sender.id == currentUserId || m.playedBy.any((r) => r.userId == currentUserId)) return;
+    _playedSent.add(messageId);
+    try {
+      await _messageRepository.markVoicePlayed(channelId: channelId, messageId: messageId);
+    } catch (_) {
+      _playedSent.remove(messageId); // try again on the next play
+    }
+  }
 
   Future<void> toggleReaction(String messageId, String emoji) {
     final index = state.messages.indexWhere((m) => m.id == messageId);

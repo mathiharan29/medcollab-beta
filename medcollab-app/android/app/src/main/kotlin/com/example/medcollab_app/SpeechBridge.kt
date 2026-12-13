@@ -104,10 +104,28 @@ class SpeechBridge(
      * installed (error 12/13 — common on phones set to another English),
      * the phone's own English, then en-US. Still on-device only.
      */
+    /**
+     * Languages the doctor speaks (Profile → Voice & transcript languages,
+     * beta 12-13). With more than one, Android 14+ detects the language and
+     * switches inside a clip, so mixed speech (e.g. Tamil + English) is not
+     * forced into English.
+     */
+    private var spokenLanguages: List<String> = emptyList()
+
     private fun languageChain(preferred: String): List<String> {
         val device = Locale.getDefault().toLanguageTag()
-        return listOf(preferred, if (device.startsWith("en")) device else null, "en-US")
-            .filterNotNull().distinct()
+        return (listOf(preferred) + spokenLanguages + listOfNotNull(if (device.startsWith("en")) device else null, "en-US"))
+            .filter { it.isNotBlank() }.distinct()
+    }
+
+    /** Multilingual recognition (Android 14+): detect + switch among [spokenLanguages]. */
+    private fun Intent.addMultilingual(primary: String) {
+        val langs = (listOf(primary) + spokenLanguages).filter { it.isNotBlank() }.distinct()
+        if (Build.VERSION.SDK_INT < 34 || langs.size < 2) return
+        putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+        putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, ArrayList(langs))
+        putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+        putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, ArrayList(langs))
     }
 
     private fun isLanguageError(error: Int) =
@@ -140,14 +158,14 @@ class SpeechBridge(
                 )
             )
             "transcribeFile" -> transcribeFile(
-                call.argument<String>("path") ?: "",
+                (call.argument<String>("path") ?: "").also { spokenLanguages = call.argument<List<String>>("languages") ?: emptyList() },
                 call.argument<String>("language") ?: "en-IN",
                 result,
             )
             "micPermission" -> micPermission(call.argument<Boolean>("request") ?: true, result)
             "openAppSettings" -> { openAppSettings(); result.success(null) }
             "startListening" -> startListening(
-                call.argument<String>("language") ?: "en-IN",
+                (call.argument<String>("language") ?: "en-IN").also { spokenLanguages = call.argument<List<String>>("languages") ?: emptyList() },
                 call.argument<List<String>>("hints") ?: emptyList(),
                 result,
             )
@@ -258,6 +276,7 @@ class SpeechBridge(
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, sampleRate)
                 // Whole clip, not just up to the first pause.
                 putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+                addMultilingual(lang)
             }
             recognizer.startListening(intent)
         } }
@@ -405,6 +424,7 @@ class SpeechBridge(
                 if (Build.VERSION.SDK_INT >= 33 && liveHints.isNotEmpty()) {
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(liveHints))
                 }
+                addMultilingual(languages[index])
             })
     }
     private fun releaseLive() {
