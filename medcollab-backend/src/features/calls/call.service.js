@@ -355,7 +355,29 @@ const _reset = () => {
   live.clear();
 };
 
+/**
+ * A participant has had no connection for the grace period (phone lost
+ * signal, app killed mid-call). Without this the call stayed "live" and both
+ * doctors were "busy" until the server restarted (device check 12-14).
+ * A callee who is offline while it RINGS is left alone — the push wakes
+ * their phone; the ring timeout still ends it.
+ */
+const onUserOffline = async (userId) => {
+  const id = sid(userId);
+  for (const [callId, { call }] of live.entries()) {
+    const isCaller = sid(call.callerId) === id;
+    const isCallee = sid(call.calleeId) === id;
+    if (!isCaller && !isCallee) continue;
+    if (call.status === CALL_STATUS.RINGING) {
+      if (isCaller) await finish(callId, CALL_STATUS.MISSED, { by: call.callerId, reason: 'cancelled' });
+    } else {
+      await finish(callId, CALL_STATUS.ENDED, { by: id, reason: 'failed' });
+    }
+  }
+};
+
 module.exports = {
+  onUserOffline,
   CallError,
   setIO,
   startCall,

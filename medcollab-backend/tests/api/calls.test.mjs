@@ -159,6 +159,31 @@ await check('14.8 crash reports: stored once per day per error (counted), size-c
   assert.equal((await api(a.token, 'POST', '/api/support/crash', {})).status, 400);
 });
 
+await check('14.9 a participant who loses every connection mid-call ends it (nobody stays "busy"); an offline callee keeps ringing', async () => {
+  // Needs CALL_DISCONNECT_GRACE_MS (run.ps1 sets 1000).
+  const grace = Number(process.env.CALL_DISCONNECT_GRACE_MS) || 20000;
+  const d = await doctor('Dev Dropper', { displayTitle: 'Dr' });
+  const dmD = await dmBetween(d, b);
+  let sd = await connect(d);
+  const inv = await emit(sd, 'call:invite', { channelId: dmD, kind: 'audio' });
+  assert.equal(inv.ok, true, JSON.stringify(inv));
+  await waitFor(sb, 'call:incoming', (p) => p.callId === inv.callId);
+  assert.equal((await emit(sb, 'call:accept', { callId: inv.callId })).ok, true);
+  sd.close(); // phone lost signal / app killed
+  const ended = await waitFor(sb, 'call:ended', (p) => p.callId === inv.callId, grace + 6000);
+  assert.equal(ended.reason, 'failed');
+  sd = await connect(d);
+  const again = await emit(sd, 'call:invite', { channelId: dmD, kind: 'audio' });
+  assert.equal(again.ok, true, `still busy: ${JSON.stringify(again)}`);
+  // The callee going offline while it rings does NOT end it (push wakes them).
+  sb.close();
+  await sleep(grace + 1500);
+  const live = await api(d.token, 'GET', `/api/calls/${again.callId}`);
+  assert.equal(live.data.call.status, 'ringing', JSON.stringify(live.body));
+  await emit(sd, 'call:cancel', { callId: again.callId });
+  sd.close();
+});
+
 sa.close();
 sb.close();
 sc.close();

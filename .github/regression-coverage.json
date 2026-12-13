@@ -3,7 +3,7 @@
   "change": "beta 12-14: voice / video calls (WebRTC, socket signalling, ringing pushes, missed-call notifications), client crash reports, resilient group / Needl / subgroup loading, GET retry on dropped connections, group/Needl notification freshness, voice-assistant phrasing + name suggestions",
   "newFeature": true,
   "securityRelevant": true,
-  "reviewReason": "New realtime surface (socket call:* events with membership, block, busy and live-user checks; signal relay capped at 64 KB and limited to the two participants), new REST endpoints (GET /api/calls/ice-servers, GET /api/calls/:id, POST /api/calls/:id/decline, POST /api/support/crash) and a lock-screen window flag toggled only during a call. Covered by medcollab-backend/tests/api/calls.test.mjs (8) and medcollab-app/test/beta_1214_test.dart (16); proposed as catalog cases FR-CALL-01..07, FR-SUP-06, FR-AST-31/32, FR-NOT-09, FR-SPC-08 in docs/qa/VOCLE_VERIFIER_SPEC.md v1.2.0 (catalog frozen, finding F2).",
+  "reviewReason": "New realtime surface (socket call:* events with membership, block, busy and live-user checks; signal relay capped at 64 KB and limited to the two participants), new REST endpoints (GET /api/calls/ice-servers, GET /api/calls/:id, POST /api/calls/:id/decline, POST /api/support/crash) and a lock-screen window flag toggled only during a call. Covered by medcollab-backend/tests/api/calls.test.mjs (9) and medcollab-app/test/beta_1214_test.dart (16); proposed as catalog cases FR-CALL-01..08, FR-SUP-06, FR-AST-31/32, FR-NOT-09, FR-SPC-08 in docs/qa/VOCLE_VERIFIER_SPEC.md v1.3.0 (catalog frozen, finding F2).",
   "testcaseIds": [
     "FR-DM-01",
     "FR-SPC-01",
@@ -20,5 +20,5 @@
   "securityWorkflow": ".github/workflows/vocle-data-security.yml",
   "localCommand": "cd medcollab-app && flutter test; powershell -File medcollab-backend/tests/api/run.ps1; node medcollab-backend/tests/api/calls.test.mjs (CALL_RING_MS=3000); node tests/functional-regression/scripts/run-backend.mjs (VOCLE_SCOPE=backend-all)",
   "ciWorkflow": ".github/workflows/vocle-functional-regression.yml",
-  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.2.0 section 7"
+  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.3.0 section 7"
 }

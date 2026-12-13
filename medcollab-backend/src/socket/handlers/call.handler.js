@@ -42,6 +42,24 @@ const registerCallHandlers = (io, socket) => {
     calls.relaySignal({ user: { _id: socket.userId }, callId, data });
     return {};
   });
+
+  // Lost every connection for the grace period → end their live call (a
+  // reconnect within it — network switch, app resumed — keeps the call).
+  socket.on('disconnect', () => {
+    const userId = socket.userId;
+    if (!userId) return;
+    const timer = setTimeout(async () => {
+      try {
+        const left = await io.in(`user:${userId}`).fetchSockets();
+        if (left.length === 0) await calls.onUserOffline(userId);
+      } catch (err) {
+        logger.warn(`Call disconnect cleanup failed: ${err.message}`);
+      }
+    }, DISCONNECT_GRACE_MS);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
 };
+
+const DISCONNECT_GRACE_MS = Number(process.env.CALL_DISCONNECT_GRACE_MS) || 20000;
 
 module.exports = { registerCallHandlers };

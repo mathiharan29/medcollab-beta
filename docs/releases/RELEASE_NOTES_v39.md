@@ -4,7 +4,7 @@
 
 ## New
 - **Voice and video calls** — open any one-to-one chat and tap 📞 (voice) or 🎥 (video) at the top. The other doctor's phone rings full-screen, even when locked or when Vocle is closed, with *Answer* / *Decline*. During a call: Mute, Speaker, Camera on/off, Flip camera, End. If a call isn't answered within 45 seconds it becomes a missed call, and the chat shows a line such as "📞 Voice call · 3:12" or "📞 Missed voice call".
-  - The call audio and video go directly between the two phones and are not stored anywhere.
+  - Call audio and video are encrypted between the two phones and never recorded. Only the call's time and length are kept, for the line in the chat.
   - Calls work in one-to-one chats. Group and Needl calls are not in this version.
 
 ## Fixed
