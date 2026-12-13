@@ -10,6 +10,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/widgets.dart';
 import 'package:medcollab_app/core/notifications/firebase_options_env.dart';
 import 'package:medcollab_app/core/chat/active_chat_tracker.dart';
+import 'package:medcollab_app/core/notifications/call_notification.dart';
 import 'package:medcollab_app/core/notifications/grouped_message_notification.dart';
 import 'package:medcollab_app/core/notifications/notification_reply_sender.dart';
 import 'package:medcollab_app/core/storage/secure_storage_service.dart';
@@ -25,6 +26,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     // Firebase not configured on this build.
   }
   await _ensureLocalNotifications();
+  // Calls ring (or stop ringing) instead of showing as a chat line.
+  if (await CallNotification.handlePush(message.data)) return;
   await GroupedMessageNotification.showFromRemote(message);
 }
 
@@ -39,6 +42,16 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<void> onBackgroundNotificationResponse(
   NotificationResponse response,
 ) async {
+  if (response.actionId == CallNotification.declineAction) {
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      DartPluginRegistrant.ensureInitialized();
+      await _ensureLocalNotifications();
+    } catch (_) {}
+    final call = CallNotification.decodePayload(response.payload);
+    await CallNotification.declineInBackground(call?['callId']?.toString() ?? '');
+    return;
+  }
   if (response.actionId != NotificationReplySender.replyAction &&
       response.actionId != NotificationReplySender.markReadAction) {
     return;
@@ -66,6 +79,15 @@ Future<void> _ensureLocalNotifications() async {
 }
 
 void _onLocalNotificationResponse(NotificationResponse response) {
+  final call = CallNotification.decodePayload(response.payload);
+  if (call != null) {
+    if (response.actionId == CallNotification.declineAction) {
+      unawaited(CallNotification.declineInBackground(call['callId']?.toString() ?? ''));
+    } else {
+      CallNotification.open(call, accept: response.actionId == CallNotification.acceptAction);
+    }
+    return;
+  }
   if (response.actionId == NotificationReplySender.replyAction ||
       response.actionId == NotificationReplySender.markReadAction) {
     unawaited(NotificationReplySender.send(response).then((outcome) {
@@ -318,6 +340,7 @@ class FcmService {
         importance: Importance.high,
       ),
     );
+    await android.createNotificationChannel(CallNotification.androidChannel);
     await android.createNotificationChannel(
       const AndroidNotificationChannel(
         'emergency',
@@ -335,6 +358,7 @@ class FcmService {
     final data = message.data;
     final title = notification?.title ?? data['title']?.toString() ?? 'Vocle';
     final body = notification?.body ?? data['body']?.toString() ?? '';
+    if (await CallNotification.handlePush(data, foreground: true)) return;
     final payload = PushPayload.fromMap({
       ...data,
       'title': title,
@@ -362,6 +386,11 @@ class FcmService {
 
   void _emitTap(RemoteMessage message) {
     final data = Map<String, dynamic>.from(message.data);
+    // iOS shows call pushes as a normal alert: tapping it opens the call.
+    if (data['type']?.toString() == CallNotification.type) {
+      CallNotification.open(data, accept: false);
+      return;
+    }
     if (message.notification?.title != null) {
       data.putIfAbsent('title', () => message.notification!.title);
     }

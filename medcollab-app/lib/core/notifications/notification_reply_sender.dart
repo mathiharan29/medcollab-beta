@@ -245,7 +245,7 @@ class NotificationReplySender {
 
   /// Runs [call] with [token]; on 401 (or no token) refreshes once, saves
   /// and retries.
-  @visibleForTesting
+  // Also used by the call notification's Decline (beta 12-14).
   static Future<void> authorized(
     Dio dio, {
     required String token,

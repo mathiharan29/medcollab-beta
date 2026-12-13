@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Version** | **1.1.0** |
-| **Date** | 2026-12-13 |
+| **Version** | **1.2.0** |
+| **Date** | 2026-12-14 |
 | **For** | Sriram (QA / verifiers) |
 | **From** | Sanjay (app + server), beta round 12-12 |
-| **Applies to** | `master` after the 12-13 commit (app 1.0.0+38) and the iOS branch `feature/ios-support` |
+| **Applies to** | `master` after the 12-14 commit (app 1.0.0+39) and the iOS branch `feature/ios-support` |
 | **Status** | Draft for review — Sriram owns the verifiers, the catalog baseline and the decision ledger |
 
 ## Versioning of this document
@@ -171,11 +171,43 @@ Same Dart code; iOS project configured (permissions, background modes, push enti
 ### Proposed new catalog cases (for registration with the v1.0.0 ones)
 FR-VCE-17 voice played receipt · FR-REQ-07 default request note · FR-NDL-56 Needl photo · FR-SPC-07 community photo admin-only + trusted URL · FR-HOME-04 pinned chats · FR-THR-06 thread @mention · FR-NOT-08 shade history pruned after read · FR-SUP-05 support alert email (config-gated).
 
+## 7. Round 12-14 additions (v1.2.0)
+
+### New server contracts (envelope unchanged)
+| Area | Contract | Tested in |
+|---|---|---|
+| Calls: socket (all acked `{ok:true,…}` or `{ok:false, code, message}`) | `call:invite {channelId, kind: audio\|video}` → `{ok, callId, ringMs}`; only a **1:1 direct chat**: not a member → `forbidden` (community / group channels keep no member list, so they answer `forbidden` too), Needl (3+ people) → `unsupported`, deactivated callee → `unavailable`, blocked pair → `forbidden`, bad kind / id → `bad_request`, either side already in a call → `busy` / `busy_self` (a busy callee also gets a missed-call line). `call:accept`, `call:decline`, `call:cancel`, `call:end {callId[, reason:'failed']}`, `call:signal {callId, data}` (≤ 64 KB, relayed only to the other participant). Live user lookup on every action except `signal` (VOCLE-811). | `medcollab-backend/tests/api/calls.test.mjs` 14.1–14.6 |
+| Calls: events to clients | `call:incoming {callId, channelId, callerId, calleeId, kind, status, from:{id,name,avatarUrl}, ringMs}`, `call:accepted`, `call:answered_elsewhere` (callee's other devices), `call:signal {callId, from, data}`, `call:ended {callId, …, reason: declined\|no_answer\|cancelled\|hangup\|failed\|busy, durationSec}` | 14.1–14.6 |
+| Calls: outcome | ring time 45 s (`CALL_RING_MS`) → `missed`; caller cancel while ringing → `missed`; callee decline → `declined`; a system message in the chat ("📞 Voice call · m:ss", "🎥 Video call · declined", "📞 Missed voice call"); a `missed_call` notification to the callee | 14.3–14.5 |
+| Calls: pushes (data-only, Android priority high, TTL = ring time) | `call_incoming {callId, channelId, kind, callerId, callerName, callerAvatarUrl, title, body, expiresAt}`; `call_cancelled {callId}` when a never-answered call stops ringing | 14.3 (sent through the push mock) |
+| Calls: REST | `GET /api/calls/ice-servers` → `{iceServers}` (STUN; TURN when `CLOUDFLARE_TURN_*` or `TURN_*` are set) — signed-in only (401); `GET /api/calls/:id` → participants only; `POST /api/calls/:id/decline` (decline from the notification) | 14.7 |
+| Crash reports | `POST /api/support/crash {message, stack?, screen?, appVersion?, platform?}` (signed in; 400 without message) → `{id, count}`; one document per user + error fingerprint + day (count incremented), message ≤ 500, stack ≤ 4000 chars, kept 30 days; contains no message content | 14.8 |
+
+### App behaviours (stable keys)
+| Behaviour | Keys / text |
+|---|---|
+| Call buttons in a 1:1 chat header (not Needl / group / self) | `Key('call-voice')`, `Key('call-video')` |
+| Call screen | `Key('call-peer-name')`, `Key('call-status')` ("Calling…", "Ringing…", "Incoming voice call", "Connecting…", "m:ss", end reason), `Key('call-answer')`, `Key('call-decline')`, `Key('call-mute')`, `Key('call-speaker')`, `Key('call-camera')`, `Key('call-flip')`, `Key('call-hangup')`; back is blocked while the call is live |
+| Ringing notification | Android channel `calls` (max importance, ringtone, full-screen), actions `call_accept` / `call_decline`; lock-screen display only while a call is live (never permanently) |
+| Group / Needl tabs | first-load error text **"Could not load groups"** / **"Could not load Needls"** (FR-NDL-37), `Key('groups-retry')` / `Key('needls-retry')`, stale bar `Key('groups-stale-bar')` / `Key('needls-stale-bar')`; one automatic retry after 2 s |
+| Group → subgroups page | load failure shows an error + `Key('subgroups-retry')`, never "No subgroups yet" |
+| Assistant | an unmatched name gives `ClarifyAction(unmatched: true, choices: [] (FR-AST-16 unchanged), suggestions: up to 3 similar-sounding colleagues)`, chips `Key('voicebot-suggest-<id>')`, never auto-picked. Greeting / "can you" openers are stripped **only** before message verbs (send/say/tell/message/text/give/pass on/inform/let); "Can you open Bala's conversation?" is still not acted on (FR-AST-28). Non-action fallback: "I can't answer general or medical questions yet — only app actions." |
+| Notification shade | a conversation whose newest line is < 2 min old is never pruned by the unread sync; "Mark all read" clears everything |
+| Network | GET requests retry dropped connections (closed / reset / socket errors) up to 3× (700 ms base); connect timeout 12 s; a network error during token refresh never signs out |
+| Crash reporting | uncaught Flutter / platform errors are sent once per distinct error (max 20 per session) with screen path and app version; release builds show a friendly error panel instead of a red / grey screen |
+
+### Proposed new catalog cases
+FR-CALL-01 voice call ring → answer → end (duration line) · FR-CALL-02 video call (camera toggles) · FR-CALL-03 decline / no answer → missed-call line + notification · FR-CALL-04 group / Needl / blocked → refused · FR-CALL-05 busy · FR-CALL-06 answered on another device stops ringing · FR-CALL-07 ICE servers signed-in only · FR-SUP-06 crash report deduplicated + size-capped · FR-AST-31 greeting / split-name phrasing · FR-AST-32 suggestions never auto-picked · FR-NOT-09 fresh group notification survives unread sync · FR-SPC-08 subgroups load failure shows Retry.
+
+### Not verifiable offline
+A real two-phone call (media, NAT traversal, TURN), full-screen ringing on a locked phone, and Bluetooth / earpiece routing need two physical devices. Without a TURN relay, calls between some mobile networks will not connect (by design of WebRTC).
+
 ---
 
 ## Changelog
 
 | Version | Date | Change |
 |---|---|---|
+| 1.2.0 | 2026-12-14 | Round 12-14: voice / video calls (socket + REST + pushes), crash reports, assistant suggestions + phrasing, resilient group / Needl / subgroup loading, notification freshness, network retries; new keys; 12 proposed cases (§7). MINOR: new behaviour only; FR-AST-16, FR-AST-28 and FR-NDL-37 unchanged. |
 | 1.1.0 | 2026-12-13 | Round 12-13: played receipts, request note default, Needl/community photos, pins, thread mentions, support email, Haiku assistant; new keys; 8 proposed cases (§6). MINOR: the default request note changes an observable value. |
 | 1.0.0 | 2026-12-12 | First version: run instructions as verified, findings F1–F8, proposed cases FR-AUTH-08 / NAV-06 / NAV-07 / NOT-07 / PRO-06, 12-12 contract changes, latency budgets, iOS verification scope. |

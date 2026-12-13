@@ -40,6 +40,7 @@ const { authenticateSocket } = require('../middleware/auth');
 const { registerMessageHandlers } = require('./handlers/message.handler');
 const { registerPresenceHandlers } = require('./handlers/presence.handler');
 const { registerSpaceHandlers } = require('./handlers/space.handler');
+const { registerCallHandlers } = require('./handlers/call.handler');
 const { initSpaceRooms } = require('./spaceRooms');
 const Space = require('../features/spaces/space.model');
 const { SOCKET_EVENTS } = require('../constants');
@@ -151,6 +152,7 @@ const initSocket = (httpServer) => {
       registerMessageHandlers(io, socket);
       registerPresenceHandlers(io, socket);
       registerSpaceHandlers(io, socket);
+      registerCallHandlers(io, socket); // beta 12-14: voice / video calls
       // Future: registerHandoffHandlers(io, socket);
 
       // ── Acknowledge Successful Connection ──────────────────────────────────
@@ -167,6 +169,7 @@ const initSocket = (httpServer) => {
     }
   });
 
+  require('../features/calls/call.service').setIO(io);
   logger.info('Socket.io initialised');
   initSpaceRooms(io);
   return io;

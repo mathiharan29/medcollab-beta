@@ -150,12 +150,23 @@ class GroupedMessageNotification {
   /// Beta 12-13 (item 1): forget the shade history of every chat the server
   /// says has nothing unread for this doctor — read in the app, from Alerts,
   /// or on another device — so the next push never re-shows old messages.
-  static Future<void> pruneRead(Set<String> unreadChannelIds) async {
+  ///
+  /// Beta 12-14 (item 5): the unread list can be a few seconds old (it is
+  /// cached and shared between screens), so a message that arrived after it
+  /// was fetched looked "read" and its brand-new notification was removed
+  /// at once — group and Needl pushes vanished. A conversation with a line
+  /// newer than [freshFor] is never pruned; opening the chat still clears it.
+  static Future<void> pruneRead(
+    Set<String> unreadChannelIds, {
+    DateTime? now,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.reload();
+      final keepAfter = (now ?? DateTime.now()).subtract(freshFor).millisecondsSinceEpoch;
       for (final key in prefs.getKeys().where((k) => k.startsWith(_prefsPrefix)).toList()) {
         final channelId = key.substring(_prefsPrefix.length);
+        if (_newestLineAt(prefs.getString(key)) > keepAfter) continue;
         if (channelId.startsWith('solo-') || !unreadChannelIds.contains(channelId)) {
           await prefs.remove(key);
           try {
@@ -164,6 +175,23 @@ class GroupedMessageNotification {
         }
       }
     } catch (_) {}
+  }
+
+  /// Notifications younger than this are never pruned (see [pruneRead]).
+  static const freshFor = Duration(minutes: 2);
+
+  static int _newestLineAt(String? stored) {
+    var newest = 0;
+    try {
+      final raw = stored == null ? null : jsonDecode(stored);
+      if (raw is List) {
+        for (final item in raw) {
+          final at = item is Map ? (item['at'] as num?)?.toInt() ?? 0 : 0;
+          if (at > newest) newest = at;
+        }
+      }
+    } catch (_) {}
+    return newest;
   }
 
   /// Lines older than this are never re-shown (a chat left unread for days

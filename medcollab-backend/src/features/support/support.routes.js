@@ -24,4 +24,11 @@ router.post('/feature', supportController.createFeature);
  */
 router.post('/feedback', supportController.createFeedback);
 
+/**
+ * @route POST /api/support/crash
+ * @desc  App crash report (beta 12-14): { message, stack?, screen?,
+ *        appVersion?, platform?, fatal? } — deduplicated per day, kept 30 days
+ */
+router.post('/crash', supportController.reportCrash);
+
 module.exports = router;

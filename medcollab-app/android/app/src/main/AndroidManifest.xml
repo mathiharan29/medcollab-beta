@@ -9,6 +9,13 @@
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <!-- REQ 12: voice notes (asked on first hold of the mic button). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Voice / video calls (beta 12-14): audio routing, Bluetooth headsets, ringing over the lock screen -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="Vocle"

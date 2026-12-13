@@ -1,7 +1,7 @@
 name: medcollab_app
 description: Medical collaboration platform for hospital teams — MedCollab MVP.
 publish_to: 'none'
-version: 1.0.0+38
+version: 1.0.0+39
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -50,6 +50,7 @@ dependencies:
   just_audio: 0.9.46
   package_info_plus: 8.1.0
   smart_auth: 2.0.0
+  flutter_webrtc: ^1.7.0
   # Avoid mobile_scanner — Kotlin/ML Kit release build breaks on this toolchain.
 
 dev_dependencies:

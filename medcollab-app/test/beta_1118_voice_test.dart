@@ -222,7 +222,7 @@ void main() {
       final c = make();
       await c.handleText('what is the normal potassium range');
       expect(c.state.phase, VoiceBotPhase.error);
-      expect(c.state.message, contains("isn't switched on"));
+      expect(c.state.message, contains("can't answer general or medical questions"));
       expect(c.state.proposals, isEmpty);
       await c.close();
     });

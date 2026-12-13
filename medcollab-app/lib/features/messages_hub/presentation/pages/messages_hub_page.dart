@@ -33,6 +33,7 @@ import 'package:medcollab_app/shared/presentation/widgets/dm_row.dart';
 import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
 import 'package:medcollab_app/shared/presentation/widgets/group_photo.dart';
 import 'package:medcollab_app/shared/presentation/widgets/group_row.dart';
+import 'package:medcollab_app/shared/presentation/widgets/resilient_future_builder.dart';
 import 'package:medcollab_app/shared/presentation/widgets/subgroup_row.dart';
 
 /// Parts of the hub that reload independently (issue 2).
@@ -326,28 +327,20 @@ class _NeedlTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Object>>(
+    // Beta 12-14 (item 3): keep the last list on a failed refresh.
+    return ResilientFutureBuilder<List<Object>>(
+      keyPrefix: 'needls',
+      errorMessage: 'Could not load Needls',
+      onRetry: onReload,
       future: Future.wait([
         dmsFuture,
         draftIdsFuture,
         unreadByChannelFuture,
       ]),
-      builder: (context, snapshot) {
-        // Keep showing the previous list while a background refresh runs;
-        // only the very first load shows the skeleton.
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const AppListSkeleton();
-        }
-        if (snapshot.hasError) {
-          return const Center(
-            child: ErrorBanner(message: 'Could not load Needls'),
-          );
-        }
-
-        final allDms = snapshot.data![0] as List<ChannelModel>;
-        final draftIds = snapshot.data![1] as Set<String>;
-        final unreadByChannel = snapshot.data![2] as Map<String, int>;
+      builder: (context, data, staleBar) {
+        final allDms = data[0] as List<ChannelModel>;
+        final draftIds = data[1] as Set<String>;
+        final unreadByChannel = data[2] as Map<String, int>;
         final needls = PinnedChats.instance.sortPinnedFirst(
           allDms.where((dm) => dm.isGroupDm).toList(),
           (dm) => dm.id,
@@ -376,10 +369,12 @@ class _NeedlTab extends StatelessWidget {
                 )
               : ListView.separated(
                   padding: const EdgeInsets.all(AppGaps.screenH),
-                  itemCount: needls.length,
+                  itemCount: needls.length + (staleBar == null ? 0 : 1),
                   separatorBuilder: (_, __) =>
                       const SizedBox(height: AppGaps.itemGap),
-                  itemBuilder: (context, index) {
+                  itemBuilder: (context, rawIndex) {
+                    if (staleBar != null && rawIndex == 0) return staleBar;
+                    final index = rawIndex - (staleBar == null ? 0 : 1);
                     final needl = needls[index];
                     final preview = needl.lastMessage;
                     final hasDraft = draftIds.contains(needl.id);
@@ -491,29 +486,23 @@ class _GroupsTab extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context) {
-    return FutureBuilder<List<Object>>(
+    // Beta 12-14 (item 3): one failed request no longer replaces the tab
+    // with "Could not load groups" — last list + retry bar, auto-retry once.
+    return ResilientFutureBuilder<List<Object>>(
+      keyPrefix: 'groups',
+      errorMessage: 'Could not load groups',
+      onRetry: onReload,
       future: Future.wait([
         spacesFuture,
         draftIdsFuture,
         unreadByChannelFuture,
       ]),
-      builder: (context, snapshot) {
-        // Keep showing the previous list while a background refresh runs;
-        // only the very first load shows the skeleton.
-        if (snapshot.connectionState == ConnectionState.waiting &&
-            !snapshot.hasData) {
-          return const AppListSkeleton();
-        }
-        if (snapshot.hasError) {
-          return const Center(
-            child: ErrorBanner(message: 'Could not load groups'),
-          );
-        }
+      builder: (context, data, staleBar) {
         final spaces = PinnedChats.instance.sortPinnedFirst(
-          snapshot.data![0] as List<SpaceModel>,
+          data[0] as List<SpaceModel>,
           (s) => s.id,
         );
-        final unreadByChannel = snapshot.data![2] as Map<String, int>;
+        final unreadByChannel = data[2] as Map<String, int>;
 
         if (spaces.isEmpty) {
           return _RefreshableEmpty(
@@ -545,10 +534,12 @@ class _GroupsTab extends StatelessWidget {
           onRefresh: () async => onReload(),
           child: ListView.separated(
             padding: const EdgeInsets.all(AppGaps.screenH),
-            itemCount: spaces.length,
+            itemCount: spaces.length + (staleBar == null ? 0 : 1),
             separatorBuilder: (_, __) =>
                 const SizedBox(height: AppGaps.itemGap),
-            itemBuilder: (context, index) {
+            itemBuilder: (context, rawIndex) {
+              if (staleBar != null && rawIndex == 0) return staleBar;
+              final index = rawIndex - (staleBar == null ? 0 : 1);
               final space = spaces[index];
               final latest = _latestChannel(space);
               final preview = _groupPreview(latest);
@@ -637,31 +628,42 @@ class _SpaceSubgroupsPageState extends State<SpaceSubgroupsPage> {
     _refresh();
   }
 
+  /// The channel list failed to load (and none were known): show an error
+  /// with Retry, never "No subgroups yet" (beta 12-14 item 1 — a dropped
+  /// request made a community with channels look empty).
+  bool _loadFailed = false;
+  bool _autoRetried = false;
+
   Future<void> _refresh() async {
     setState(() => _loading = true);
+    final deps = AppDependencies.instance;
+    // Independent: load together (was one after another).
+    final draftsF = deps.draftMessageService
+        .draftChannelIds()
+        .catchError((_) => _draftIds);
+    final unreadF = _loadUnreadByChannel();
+    List<ChannelModel>? channels;
     try {
-      final channels = await AppDependencies.instance.channelRepository
-          .getSpaceChannels(widget.space.id);
-      final drafts =
-          await AppDependencies.instance.draftMessageService.draftChannelIds();
-      final unread = await _loadUnreadByChannel();
-      if (!mounted) return;
-      setState(() {
-        _channels = channels;
-        _draftIds = drafts;
-        _unreadByChannel = unread;
-        _loading = false;
-      });
+      channels = await deps.channelRepository.getSpaceChannels(widget.space.id);
     } catch (_) {
-      final drafts =
-          await AppDependencies.instance.draftMessageService.draftChannelIds();
-      final unread = await _loadUnreadByChannel();
-      if (!mounted) return;
-      setState(() {
-        _draftIds = drafts;
-        _unreadByChannel = unread;
-        _loading = false;
-      });
+      channels = null;
+    }
+    final drafts = await draftsF;
+    final unread = await unreadF;
+    if (!mounted) return;
+    setState(() {
+      if (channels != null) _channels = channels;
+      _loadFailed = channels == null;
+      _draftIds = drafts;
+      _unreadByChannel = unread;
+      _loading = false;
+    });
+    if (channels == null && !_autoRetried) {
+      _autoRetried = true;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) await _refresh();
+    } else if (channels != null) {
+      _autoRetried = false;
     }
   }
 
@@ -809,6 +811,27 @@ class _SpaceSubgroupsPageState extends State<SpaceSubgroupsPage> {
             Expanded(
               child: _loading && channels.isEmpty
                   ? const AppListSkeleton()
+                  : channels.isEmpty && _loadFailed
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppGaps.screenH),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const ErrorBanner(
+                              message: "Could not load this group's subgroups. Check your connection and try again.",
+                            ),
+                            const SizedBox(height: AppGaps.sectionGap),
+                            FilledButton.icon(
+                              key: const Key('subgroups-retry'),
+                              onPressed: _refresh,
+                              icon: const Icon(Icons.refresh, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
                   : channels.isEmpty
                       ? AppEmptyState(
                           icon: Icons.tag,

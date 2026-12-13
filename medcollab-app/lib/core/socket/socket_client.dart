@@ -223,6 +223,36 @@ class SocketClient {
     _connectionController.close();
   }
 
+  /// Emit and wait for the server's acknowledgement (calls, beta 12-14).
+  /// Waits up to [connectWait] for a connection first; returns
+  /// `{ok: false, code: 'offline'}` / `'timeout'` instead of throwing.
+  Future<Map<String, dynamic>> emitWithAck(
+    String event,
+    Map<String, dynamic> payload, {
+    Duration timeout = const Duration(seconds: 10),
+    Duration connectWait = const Duration(seconds: 8),
+  }) async {
+    if (!isConnected) {
+      try {
+        await connectionStream.firstWhere((c) => c).timeout(connectWait);
+      } catch (_) {}
+    }
+    final socket = _socket;
+    if (socket == null || !socket.connected) {
+      return {'ok': false, 'code': 'offline', 'message': 'No connection'};
+    }
+    final done = Completer<Map<String, dynamic>>();
+    socket.emitWithAck(event, payload, ack: (dynamic data) {
+      if (!done.isCompleted) {
+        done.complete(_normalizePayload(data) ?? {'ok': false, 'code': 'error'});
+      }
+    });
+    return done.future.timeout(
+      timeout,
+      onTimeout: () => {'ok': false, 'code': 'timeout', 'message': 'No answer from server'},
+    );
+  }
+
   void _emit(String event, Map<String, dynamic> payload) {
     if (!isConnected) return;
     _socket!.emit(event, payload);
@@ -277,7 +307,7 @@ class SocketClient {
   void _dispatchEvent(String event, dynamic data) {
     // Server-side change (message, member, handoff, …): shared list results
     // are stale now. Typing/presence chatter changes no lists.
-    if (!event.contains('typing') && !event.contains('presence')) {
+    if (!event.contains('typing') && !event.contains('presence') && !event.startsWith('call:')) {
       SharedFetch.invalidateAll();
     }
     final controller = _eventControllers[event];
