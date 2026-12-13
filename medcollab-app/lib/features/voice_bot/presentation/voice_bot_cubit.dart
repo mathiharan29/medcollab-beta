@@ -360,10 +360,17 @@ class VoiceBotCubit extends Cubit<VoiceBotState> with SafeEmit<VoiceBotState> {
       _propose([ReplyAction(answer)], usedAi: false);
       return;
     }
+    // Beta 12-14 (item 2): the old text ("General questions need Vocle's AI,
+    // which isn't switched on for your hospital yet") read like a broken
+    // setting. Say plainly what the assistant can do.
+    final isQuestion = RegExp(r"^(what|how|why|when|where|which|who|is|are|can|does|do|should|tell me about)\b|\?$", caseSensitive: false)
+        .hasMatch(text);
     _fail(aiOn
         ? "Sorry, I can't do that yet. $help"
-        : "I can do app actions — messages, chats, handoffs, alerts and your status. "
-            "General questions need Vocle's AI, which isn't switched on for your hospital yet. $help");
+        : isQuestion
+            ? "I can't answer general or medical questions yet — only app actions. $help"
+            : "I didn't understand that as an app action. I can send messages, open chats, "
+                "create handoffs, mark alerts read and set your status. $help");
   }
 
   void _fail(String message, {bool usedAi = false}) {

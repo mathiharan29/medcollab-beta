@@ -277,7 +277,12 @@ class NotificationsCubit extends Cubit<NotificationsState> with SafeEmit<Notific
   Future<void> markAllRead() async {
     try {
       await _repository.markAllAsRead();
-      unawaited(GroupedMessageNotification.pruneRead(const {}));
+      // The doctor asked for everything read: clear every chat's entry,
+      // including ones that arrived a moment ago.
+      unawaited(GroupedMessageNotification.pruneRead(
+        const {},
+        now: DateTime.now().add(GroupedMessageNotification.freshFor),
+      ));
       final updated = state.notifications
           .map(
             (n) => AppNotificationModel(

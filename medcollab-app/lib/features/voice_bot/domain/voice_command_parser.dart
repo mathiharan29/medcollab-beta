@@ -20,7 +20,40 @@ class VoiceCommandParser {
 
   static const _titles = {'dr', 'doctor', 'dr.', 'prof', 'sir', 'madam', 'maam', 'ma\'am'};
 
+  /// Polite openers said before the command ("hello, send hi to Bala",
+  /// "hey Vocle can you tell Arjun …", "I want to message Meera …").
+  static final _opener = RegExp(
+    r"^(?:(?:hello|hey|hi|hii|ok|okay|vocle|assistant|please|kindly|so|um+|uh+)\b[,.!]?\s+)+"
+    r"|^(?:(?:can|could|would|will) you\s+(?:please\s+)?)"
+    r"|^(?:i (?:want|need|would like|wanna) to\s+|i'd like to\s+)",
+    caseSensitive: false,
+  );
+
+  static final _messageVerb = RegExp(
+    r'^(?:please\s+)?(?:send|say|tell|message|text|give|pass on|inform|let)\b',
+    caseSensitive: false,
+  );
+
   ParseResult parse(String raw) {
+    final first = _parse(raw);
+    if (first.understood) return first;
+    // Beta 12-14 (item 2): "hello send hi to Mathiharan" got the greeting
+    // reply. Retry without the openers (repeatedly: "hey can you …").
+    var text = raw.trim();
+    var stripped = text;
+    for (var i = 0; i < 3; i++) {
+      final next = stripped.replaceFirst(_opener, '').trim();
+      if (next == stripped) break;
+      stripped = next;
+    }
+    if (stripped.isEmpty || stripped == text) return first;
+    // Only for sending a message (the field complaint). "Can you open
+    // Bala's conversation?" stays a question and is not acted on (FR-AST-28).
+    if (!_messageVerb.hasMatch(stripped)) return first;
+    return _parse(stripped);
+  }
+
+  ParseResult _parse(String raw) {
     final text = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (text.isEmpty) return const ParseResult.notUnderstood();
     final lower = text.toLowerCase().replaceAll(RegExp(r'[.!?]+$'), '');
@@ -136,6 +169,24 @@ class VoiceCommandParser {
         return ParseResult([SendMessageAction(to: matches.first, text: _sentence(msg))]);
       }
     }
+    // Beta 12-14 (item 2): the message BEFORE the name — "send hi to
+    // Mathiharan", "send Hi message to Mati Haran", "say good morning to
+    // Bala", "send the bed 7 report to Arjun". (Checked before the "nobody
+    // matched" fallback below, which read "hi message to …" as a name.)
+    final before = RegExp(
+      r'^(?:please )?(?:send|say|give|pass on)\s+(?:an?\s+)?(?<msg>.+?)(?:\s+(?:message|text|msg|note))?\s+to\s+(?<who>.+)$',
+    ).firstMatch(lower);
+    if (before != null) {
+      final msgLower = before.namedGroup('msg')!.trim();
+      final who = before.namedGroup('who')!.trim();
+      // "send a message to Bala" names no message: open the chat to type.
+      final noMessage = RegExp(r'^(?:a |an )?(?:message|text|msg|note|dm)$').hasMatch(msgLower);
+      if (_match(who, strict: true).isNotEmpty || send == null) {
+        if (noMessage) return _withTarget(who, build: OpenChatAction.new);
+        final msg = _original(text, msgLower);
+        return _withTarget(who, build: (t) => SendMessageAction(to: t, text: _sentence(msg)));
+      }
+    }
     if (send != null) {
       // Clearly a "send to someone" request, but nobody matched: ask.
       final msg = _original(text, send.namedGroup('msg')!);
@@ -151,12 +202,16 @@ class VoiceCommandParser {
       // Never guess a near-sounding name (that could reach the wrong
       // doctor): no suggestions; the doctor picks someone explicitly from
       // their colleagues list (and the request is rebuilt for that person).
+      final similar = soundsLike(who, peopleOnly: people);
       return ParseResult([
         ClarifyAction(
-          'I could not find “${who.trim()}” among your colleagues. Who did you mean?',
+          similar.isEmpty
+              ? 'I could not find “${who.trim()}” among your colleagues. Who did you mean?'
+              : 'I could not find “${who.trim()}”. Did you mean someone below?',
           rebuild: build,
           unmatched: true,
           peopleOnly: people,
+          suggestions: similar,
         ),
       ]);
     }
@@ -238,12 +293,95 @@ class VoiceCommandParser {
       scored.add((score, t));
       if (score > best) best = score;
     }
+    if (scored.isEmpty) {
+      // Beta 12-14 (item 2): the recogniser split or respelt one name —
+      // "Mathi Haran" / "Mati Haran" for Dr Mathiharan. The spoken words
+      // run together must BE the name (same sounds, th = t, double letters
+      // single): an exact match after spelling clean-up, not a near guess.
+      final said = _phonetic(q.join());
+      if (said.length >= 4) {
+        final same = [
+          for (final t in pool)
+            if (_tokens(t.name).any((w) => _phonetic(w) == said) || _phonetic(_tokens(t.name).join()) == said) t,
+        ];
+        final people = same.where(directory.people.contains).toList();
+        return people.isNotEmpty ? people : same;
+      }
+    }
     final top = [for (final s in scored) if (s.$1 == best) s.$2];
     // Needl / group-DM names are made of member names, so "Arjun" ties
     // Dr Arjun Rao with every Needl he is in: the person wins a tie
     // (a chat still wins when more of its name was said).
     final people = top.where(directory.people.contains).toList();
     return people.isNotEmpty ? people : top;
+  }
+
+  /// Spelling clean-up for Indian names as speech recognisers write them:
+  /// aspirated consonants (th/dh/bh/kh/gh/ph/sh/ch), doubled letters, long
+  /// vowels and v/w are folded together. "Mathiharan" = "Matiharan".
+  static String _phonetic(String s) {
+    var t = s.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    t = t
+        .replaceAll('ph', 'f')
+        .replaceAllMapped(RegExp(r'([tdbkgsc])h'), (m) => m[1]!)
+        .replaceAll('ee', 'i')
+        .replaceAll('oo', 'u')
+        .replaceAll('aa', 'a')
+        .replaceAll('w', 'v')
+        .replaceAll('y', 'i')
+        .replaceAll('z', 'j');
+    return t.replaceAllMapped(RegExp(r'(.)\1+'), (m) => m[1]!);
+  }
+
+  static int _distance(String a, String b) {
+    if (a == b) return 0;
+    if (a.isEmpty) return b.length;
+    if (b.isEmpty) return a.length;
+    var prev = List<int>.generate(b.length + 1, (i) => i);
+    for (var i = 1; i <= a.length; i++) {
+      final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+      for (var j = 1; j <= b.length; j++) {
+        final cost = a[i - 1] == b[j - 1] ? 0 : 1;
+        cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost].reduce((x, y) => x < y ? x : y);
+      }
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+
+  /// Up to three colleagues whose name sounds like [spoken] (for "Did you
+  /// mean …?" — shown, never picked automatically).
+  List<VoiceTarget> soundsLike(String spoken, {bool peopleOnly = false}) {
+    final said = _phonetic(_tokens(spoken).join());
+    if (said.length < 3) return const [];
+    final pool = [...directory.people, if (!peopleOnly) ...directory.chats];
+    final scored = <(double, VoiceTarget)>[];
+    for (final t in pool) {
+      final words = _tokens(t.name).where((w) => !w.startsWith('#')).toList();
+      final forms = {
+        for (final w in words) _phonetic(w),
+        _phonetic(words.join()),
+        if (t.username != null) _phonetic(t.username!),
+      }.where((f) => f.length >= 3);
+      var best = 0.0;
+      for (final f in forms) {
+        final len = said.length > f.length ? said.length : f.length;
+        var sim = 1 - _distance(said, f) / len;
+        // The recogniser often drops a name's ending ("Motihari" for
+        // Mathiharan): also compare with the name's start, for 5+ sounds.
+        if (said.length >= 5 && f.length > said.length) {
+          final head = 1 - _distance(said, f.substring(0, said.length)) / said.length;
+          if (head > sim) sim = head;
+        }
+        // Same first sound required: "Motihari" ~ "Mathiharan", not "Hari".
+        if (f[0] == said[0] && sim > best) best = sim;
+      }
+      if (best >= 0.7) scored.add((best, t));
+    }
+    scored.sort((a, b) => b.$1.compareTo(a.$1));
+    final people = [for (final s in scored) if (directory.people.contains(s.$2)) s.$2];
+    final rest = [for (final s in scored) if (!directory.people.contains(s.$2)) s.$2];
+    return [...people, ...rest].take(3).toList();
   }
 
   static String? _availability(String l) {

@@ -6,7 +6,7 @@ abstract final class AppConstants {
   /// (core/config/app_version.dart). Keep in step with `pubspec.yaml`.
   static const String appVersionName = '1.0.0';
   static const int appVersionCode = 31;
-  static const String appVersionLabel = '1.0.0 (31)';
+  static const String appVersionLabel = '1.0.0 (39)';
 
   /// Default when no `--dart-define=API_BASE_URL` is set (see [EnvConfig]).
   static const String defaultApiBaseUrl = 'http://localhost:5000';
@@ -44,12 +44,15 @@ abstract final class AppConstants {
   /// Connect timeout is generous because Railway (and similar hosts) can
   /// "cold start" a sleeping container — the first request after idle may take
   /// 15–40s to get a response while the server boots.
-  static const Duration connectTimeout = Duration(seconds: 40);
-  static const Duration receiveTimeout = Duration(seconds: 45);
+  // Beta 12-14: was 40 s (for a host that slept when idle). Railway keeps
+  // Vocle awake; a stuck connection (phone switching Wi-Fi / mobile data)
+  // is now abandoned and retried quickly instead of holding a page.
+  static const Duration connectTimeout = Duration(seconds: 12);
+  static const Duration receiveTimeout = Duration(seconds: 30);
 
   /// Automatic retry for connection failures (handles server cold starts).
   static const int networkMaxRetries = 3;
-  static const Duration networkRetryBaseDelay = Duration(seconds: 2);
+  static const Duration networkRetryBaseDelay = Duration(milliseconds: 700);
 
   /// Official Vocle pilot contact.
   static const String supportEmail = 'vocle.official@gmail.com';

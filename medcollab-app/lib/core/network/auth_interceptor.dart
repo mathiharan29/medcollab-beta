@@ -98,7 +98,13 @@ class AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
-    final newToken = await _refreshToken();
+    final String? newToken;
+    try {
+      newToken = await _refreshToken();
+    } catch (_) {
+      // Could not reach the server to renew: keep the session, fail this one.
+      return handler.next(err);
+    }
     if (newToken == null) {
       await _storage.clearSession();
       onSessionExpired?.call();

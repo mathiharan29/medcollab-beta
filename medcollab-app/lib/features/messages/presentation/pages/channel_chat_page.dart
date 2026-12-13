@@ -44,6 +44,7 @@ import 'package:medcollab_app/shared/presentation/widgets/typing_bubble.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_skeleton.dart';
 import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:medcollab_app/features/calls/call_controller.dart';
 
 class ChannelChatPage extends StatefulWidget {
   const ChannelChatPage({
@@ -416,6 +417,19 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
     // Previews, drafts and unread dots in the Messages hub may have changed.
     HubRefreshSignal.ping('chat-closed');
     super.dispose();
+  }
+
+  Future<void> _startCall(BuildContext context, UserModel peer, {required bool video}) async {
+    final error = await CallController.instance.startCall(
+      channelId: widget.channelId,
+      peerId: peer.id,
+      peerName: peer.displayName,
+      peerAvatarUrl: peer.avatarUrl,
+      video: video,
+    );
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   Future<void> _showDmPeerCard(
@@ -896,6 +910,23 @@ class _ChannelChatPageState extends State<ChannelChatPage> {
                 ),
               ),
               actions: [
+                // Voice / video call (beta 12-14, item 7): 1:1 chats only.
+                if (_isDm && !isNeedlChat && peer != null && peer.id.isNotEmpty && peer.id != currentUserId) ...[
+                  IconButton(
+                    key: const Key('call-video'),
+                    tooltip: 'Video call',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.videocam_outlined, color: AppColors.tealPrimary),
+                    onPressed: () => _startCall(context, peer, video: true),
+                  ),
+                  IconButton(
+                    key: const Key('call-voice'),
+                    tooltip: 'Voice call',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.call_outlined, color: AppColors.tealPrimary),
+                    onPressed: () => _startCall(context, peer, video: false),
+                  ),
+                ],
                 // Needl Voice: entered from the chat it belongs to (beta
                 // 11-26). Its clips are stored and shown only there — the
                 // text chat never mixes them in.

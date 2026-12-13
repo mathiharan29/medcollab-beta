@@ -1,25 +1,24 @@
 {
   "schemaVersion": 1,
-  "change": "beta 12-13: voice played receipts, default request note, Needl/community photos, pinned chats, thread @mentions, support email alert, Haiku assistant, notification history pruning, resilient DM tab, multi-emoji picker, multilingual speech, bubble spacing, Needl member card",
+  "change": "beta 12-14: voice / video calls (WebRTC, socket signalling, ringing pushes, missed-call notifications), client crash reports, resilient group / Needl / subgroup loading, GET retry on dropped connections, group/Needl notification freshness, voice-assistant phrasing + name suggestions",
   "newFeature": true,
   "securityRelevant": true,
-  "reviewReason": "New endpoints (POST /messages/:id/played, PUT /users/me/pins) and new writable fields (channel.avatarUrl, space.avatarUrl validated) with access checks; request-note default changes an observable value. New behaviours are covered by medcollab-backend/tests/api/beta-1213.test.mjs and medcollab-app/test/beta_1213_test.dart and proposed as catalog cases in docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 (catalog frozen, finding F2).",
+  "reviewReason": "New realtime surface (socket call:* events with membership, block, busy and live-user checks; signal relay capped at 64 KB and limited to the two participants), new REST endpoints (GET /api/calls/ice-servers, GET /api/calls/:id, POST /api/calls/:id/decline, POST /api/support/crash) and a lock-screen window flag toggled only during a call. Covered by medcollab-backend/tests/api/calls.test.mjs (8) and medcollab-app/test/beta_1214_test.dart (16); proposed as catalog cases FR-CALL-01..07, FR-SUP-06, FR-AST-31/32, FR-NOT-09, FR-SPC-08 in docs/qa/VOCLE_VERIFIER_SPEC.md v1.2.0 (catalog frozen, finding F2).",
   "testcaseIds": [
-    "FR-MSG-01",
     "FR-DM-01",
     "FR-SPC-01",
     "FR-CH-01",
-    "FR-REQ-01",
-    "FR-THR-01",
-    "FR-SOC-01",
+    "FR-NDL-37",
+    "FR-AST-16",
+    "FR-AST-27",
+    "FR-AST-28",
     "FR-NOT-06",
-    "FR-NAV-02",
-    "FR-NAV-03",
-    "FR-AUTH-07"
+    "FR-AUTH-07",
+    "FR-SUP-01"
   ],
   "securityTestcaseIds": ["VOCLE-811"],
   "securityWorkflow": ".github/workflows/vocle-data-security.yml",
-  "localCommand": "cd medcollab-app && flutter test; powershell -File medcollab-backend/tests/api/run.ps1; node tests/functional-regression/scripts/run-backend.mjs (VOCLE_SCOPE=backend-all)",
+  "localCommand": "cd medcollab-app && flutter test; powershell -File medcollab-backend/tests/api/run.ps1; node medcollab-backend/tests/api/calls.test.mjs (CALL_RING_MS=3000); node tests/functional-regression/scripts/run-backend.mjs (VOCLE_SCOPE=backend-all)",
   "ciWorkflow": ".github/workflows/vocle-functional-regression.yml",
-  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 section 6"
+  "crossFeatureReview": "PENDING independent QA review by Sriram — see docs/qa/VOCLE_VERIFIER_SPEC.md v1.2.0 section 7"
 }

@@ -2,6 +2,10 @@
 
 Newest first. Process: see `AGENTS.md`. App version = `medcollab-app/pubspec.yaml`; server = git SHA in `/health`.
 
+## v39 — 1.0.0+39 — 2026-12-14
+Voice and video calls in 1:1 chats (WebRTC, full-screen ringing, missed calls), crash reports, groups / Needl / subgroups load reliably (keep last list, auto-retry), GET retry on dropped connections + shorter timeouts, group/Needl notifications no longer pruned on arrival, voice assistant phrasing + "did you mean" suggestions.
+Docs: `docs/FIX_CHECKLIST_2026-12-14.md`, `docs/releases/RELEASE_NOTES_v39.md`, `docs/releases/TEST_REPORT_v39.md`, verifier spec v1.2.0.
+
 ## v38 — 1.0.0+38 — 2026-12-13
 Voice "Played", pinned chats, Needl/community photos, multi-emoji picker, multilingual transcripts (Android 14+), request note, thread @mentions, notification history fix, resilient DM tab, bubble spacing, Claude Haiku 5.5 assistant, support email alerts (optional).
 Docs: `docs/FIX_CHECKLIST_2026-12-13.md`, `docs/releases/RELEASE_NOTES_v38.md`, `docs/releases/TEST_REPORT_v38.md`, verifier spec v1.1.0.

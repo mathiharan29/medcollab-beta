@@ -183,9 +183,15 @@ class NavigateAction extends VoiceAction {
 /// The bot needs one answer (e.g. which of two doctors). [choices] are the
 /// candidates; picking one re-runs the request with that target.
 class ClarifyAction extends VoiceAction {
-  const ClarifyAction(this.question, {this.choices = const [], this.rebuild, this.unmatched = false, this.peopleOnly = false});
+  const ClarifyAction(this.question, {this.choices = const [], this.rebuild, this.unmatched = false, this.peopleOnly = false, this.suggestions = const []});
   final String question;
   final List<VoiceTarget> choices;
+
+  /// Beta 12-14 (item 2): colleagues whose name SOUNDS like an unmatched
+  /// spoken name ("Motihari" → Dr Mathiharan). Never chosen automatically
+  /// ([choices] stays empty, FR-AST-16): shown as "Did you mean …?" for the
+  /// doctor to tap, and the usual confirm card still follows.
+  final List<VoiceTarget> suggestions;
 
   /// Rebuilds the original request (send / handoff / open) for the target
   /// the doctor picks, so picking keeps the message or beds that were said.
@@ -200,7 +206,7 @@ class ClarifyAction extends VoiceAction {
   @override
   String get title => question;
   @override
-  List<Object?> get props => [question, choices, unmatched];
+  List<Object?> get props => [question, choices, unmatched, suggestions];
 }
 
 /// The assistant's answer to a question (nothing happens in the app).

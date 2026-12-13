@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:io' show HandshakeException, HttpException, SocketException;
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:dio/dio.dart';
 import 'package:medcollab_app/core/config/env_config.dart';
@@ -93,6 +96,8 @@ class ApiClient {
         options: options,
       ),
       parser: parser,
+      // Reading is safe to repeat: also retry a dropped connection.
+      idempotent: true,
     );
   }
 
@@ -189,6 +194,7 @@ class ApiClient {
   Future<ApiResponse<T>> _request<T>(
     Future<Response<Map<String, dynamic>>> Function() call, {
     T Function(Map<String, dynamic> json)? parser,
+    bool idempotent = false,
   }) async {
     DioException? lastError;
 
@@ -207,8 +213,9 @@ class ApiClient {
 
         // Only retry when the request never reached the server (safe to resend).
         // A cold-starting host refuses/stalls the first connections, then wakes.
-        if (!_isRetryableConnectionError(e) ||
-            attempt == AppConstants.networkMaxRetries) {
+        final retryable = _isRetryableConnectionError(e) ||
+            (idempotent && isDroppedConnection(e));
+        if (!retryable || attempt == AppConstants.networkMaxRetries) {
           throw _mapDioError(e);
         }
 
@@ -225,9 +232,31 @@ class ApiClient {
     throw _mapDioError(lastError!);
   }
 
+  /// Beta 12-14 (items 3, 4): the phone reused a connection that the network
+  /// had already closed (the app was idle or in the background, or the phone
+  /// switched between Wi-Fi and mobile data). The request fails at once with
+  /// "Connection closed / reset" and the first screen opened showed "Could
+  /// not load …" until pulled again. A read is simply sent again.
+  @visibleForTesting
+  static bool isDroppedConnection(DioException e) {
+    if (e.response != null) return false; // the server answered
+    if (e.type == DioExceptionType.connectionError) return true;
+    if (e.type != DioExceptionType.unknown) return false;
+    final err = e.error;
+    if (err is SocketException || err is HttpException || err is HandshakeException) {
+      return true;
+    }
+    final text = '${err ?? ''} ${e.message ?? ''}'.toLowerCase();
+    return text.contains('connection closed') ||
+        text.contains('connection reset') ||
+        text.contains('broken pipe') ||
+        text.contains('connection abort');
+  }
+
   /// True when the request failed to reach the server (no partial send).
   /// These are safe to retry even for POST/PUT because the server never
   /// received the request.
+
   bool _isRetryableConnectionError(DioException e) {
     return e.type == DioExceptionType.connectionError ||
         e.type == DioExceptionType.connectionTimeout;
@@ -358,7 +387,11 @@ class ApiClient {
         }
       }
       return newToken;
-    } on DioException {
+    } on DioException catch (e) {
+      // Beta 12-14: no answer (connection dropped) is not "session expired".
+      // Signing the doctor out over a network blip lost their place; the
+      // caller now keeps the session and reports the request as failed.
+      if (e.response == null) rethrow;
       return null;
     }
   }

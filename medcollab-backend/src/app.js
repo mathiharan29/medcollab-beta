@@ -275,6 +275,7 @@ app.use('/api/message-requests', messageRequestRoutes);
 app.use('/api/admin', adminRoutes);
 // Voice bot (issue 14): propose-only; disabled unless ANTHROPIC_API_KEY is set.
 app.use('/api/assistant', require('./features/assistant/assistant.routes'));
+app.use('/api/calls', require('./features/calls/call.routes')); // beta 12-14
 
 // ── API Info Route ────────────────────────────────────────────────────────────
 app.get('/api', (req, res) => {

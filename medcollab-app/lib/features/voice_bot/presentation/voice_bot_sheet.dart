@@ -385,9 +385,32 @@ class _ProposalCardState extends State<_ProposalCard> {
           children: [
             Text(a.question, style: AppTextStyles.cardTitle.copyWith(fontSize: 14)),
             if (a.unmatched && a.rebuild != null) ...[
-              const SizedBox(height: 4),
-              Text('I won\'t guess a name that only sounds similar.',
-                  style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+              if (a.suggestions.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in a.suggestions)
+                      ActionChip(
+                        key: Key('voicebot-suggest-${c.id}'),
+                        avatar: AppAvatar(name: c.name, size: 22),
+                        label: Text(
+                          [c.name, if (c.speciality != null) c.speciality!].join(' · '),
+                          style: AppTextStyles.caption.copyWith(color: AppColors.textPrimary),
+                        ),
+                        onPressed: () => cubit.choose(a, c),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text('Tap the right person — nothing is sent until you confirm.',
+                    style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+              ] else ...[
+                const SizedBox(height: 4),
+                Text('I won\'t guess a name that only sounds similar.',
+                    style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+              ],
               const SizedBox(height: 6),
               TextButton.icon(
                 key: const Key('voicebot-pick'),

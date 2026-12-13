@@ -110,6 +110,7 @@ const NOTIFICATION_TYPES = {
   SPACE_INVITE: 'space_invite',
   ROSTER_UPDATE: 'roster_update',
   MESSAGE_REQUEST: 'message_request',
+  MISSED_CALL: 'missed_call', // beta 12-14 (item 7)
 };
 
 // ─── Message request status ────────────────────────────────────────────────────
