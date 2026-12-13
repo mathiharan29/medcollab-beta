@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | **1.2.0** |
+| **Version** | **1.3.0** |
 | **Date** | 2026-12-14 |
 | **For** | Sriram (QA / verifiers) |
 | **From** | Sanjay (app + server), beta round 12-12 |
@@ -196,8 +196,14 @@ FR-VCE-17 voice played receipt · FR-REQ-07 default request note · FR-NDL-56 Ne
 | Network | GET requests retry dropped connections (closed / reset / socket errors) up to 3× (700 ms base); connect timeout 12 s; a network error during token refresh never signs out |
 | Crash reporting | uncaught Flutter / platform errors are sent once per distinct error (max 20 per session) with screen path and app version; release builds show a friendly error panel instead of a red / grey screen |
 
+### Added in v1.3.0 (device check on the emulator, same round)
+| Area | Contract | Tested in |
+|---|---|---|
+| Dropped participant | a participant with **no connection left for `CALL_DISCONNECT_GRACE_MS` (default 20 s)** ends their live call: active → `call:ended` reason `failed` (status `ended`); caller while ringing → `missed` / `cancelled`. A **callee** offline while it rings is left ringing (the push wakes the phone; the ring timeout still ends it). Before this, a killed app left both doctors "busy" until a restart. | `calls.test.mjs` 14.9 |
+| In-app ringing | Vocle on screen: the phone's ringtone (native `vocle/call_window` `ring`; respects silent / vibrate) and no notification banner over the call screen. Vocle leaves the screen while ringing → ringtone stops and the ringing notification takes over. | device check |
+
 ### Proposed new catalog cases
-FR-CALL-01 voice call ring → answer → end (duration line) · FR-CALL-02 video call (camera toggles) · FR-CALL-03 decline / no answer → missed-call line + notification · FR-CALL-04 group / Needl / blocked → refused · FR-CALL-05 busy · FR-CALL-06 answered on another device stops ringing · FR-CALL-07 ICE servers signed-in only · FR-SUP-06 crash report deduplicated + size-capped · FR-AST-31 greeting / split-name phrasing · FR-AST-32 suggestions never auto-picked · FR-NOT-09 fresh group notification survives unread sync · FR-SPC-08 subgroups load failure shows Retry.
+FR-CALL-01 voice call ring → answer → end (duration line) · FR-CALL-02 video call (camera toggles) · FR-CALL-03 decline / no answer → missed-call line + notification · FR-CALL-04 group / Needl / blocked → refused · FR-CALL-05 busy · FR-CALL-06 answered on another device stops ringing · FR-CALL-07 ICE servers signed-in only · FR-CALL-08 dropped participant ends the call, offline callee keeps ringing · FR-SUP-06 crash report deduplicated + size-capped · FR-AST-31 greeting / split-name phrasing · FR-AST-32 suggestions never auto-picked · FR-NOT-09 fresh group notification survives unread sync · FR-SPC-08 subgroups load failure shows Retry.
 
 ### Not verifiable offline
 A real two-phone call (media, NAT traversal, TURN), full-screen ringing on a locked phone, and Bluetooth / earpiece routing need two physical devices. Without a TURN relay, calls between some mobile networks will not connect (by design of WebRTC).
@@ -208,6 +214,7 @@ A real two-phone call (media, NAT traversal, TURN), full-screen ringing on a loc
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.0 | 2026-12-14 | Device check (emulator) findings: a dropped participant ends a live call after a reconnect grace (`CALL_DISCONNECT_GRACE_MS`), an offline callee keeps ringing; in-app ringing without a banner; proposed FR-CALL-08. MINOR: new behaviour. |
 | 1.2.0 | 2026-12-14 | Round 12-14: voice / video calls (socket + REST + pushes), crash reports, assistant suggestions + phrasing, resilient group / Needl / subgroup loading, notification freshness, network retries; new keys; 12 proposed cases (§7). MINOR: new behaviour only; FR-AST-16, FR-AST-28 and FR-NDL-37 unchanged. |
 | 1.1.0 | 2026-12-13 | Round 12-13: played receipts, request note default, Needl/community photos, pins, thread mentions, support email, Haiku assistant; new keys; 8 proposed cases (§6). MINOR: the default request note changes an observable value. |
 | 1.0.0 | 2026-12-12 | First version: run instructions as verified, findings F1–F8, proposed cases FR-AUTH-08 / NAV-06 / NAV-07 / NOT-07 / PRO-06, 12-12 contract changes, latency budgets, iOS verification scope. |

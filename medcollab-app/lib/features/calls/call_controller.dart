@@ -45,7 +45,7 @@ class CallSession {
 /// phone to phone) and hangs up. Server flow: medcollab-backend
 /// features/calls/call.service.js. The callee makes the WebRTC offer once it
 /// has answered (its connection is certainly live then).
-class CallController extends ChangeNotifier {
+class CallController extends ChangeNotifier with WidgetsBindingObserver {
   CallController._();
   static final CallController instance = CallController._();
 
@@ -90,6 +90,9 @@ class CallController extends ChangeNotifier {
     _api = api;
     _navigator = navigator;
     _myId = myUserId;
+    WidgetsBinding.instance
+      ..removeObserver(this)
+      ..addObserver(this);
     for (final s in _subs) {
       unawaited(s.cancel());
     }
@@ -109,6 +112,28 @@ class CallController extends ChangeNotifier {
     };
     CallNotification.onOpen = (data, {required bool accept}) => unawaited(_openFromNotification(data, accept: accept));
   }
+
+  /// Vocle left the screen while ringing: the app may be frozen soon, so the
+  /// in-app ringtone stops and the ringing notification (which the system
+  /// keeps alive and times out) takes over.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final s = session;
+    if (s == null || s.phase != CallPhase.ringingIn) return;
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      unawaited(_ring(false));
+      unawaited(CallNotification.showIncoming({
+        'callId': s.callId,
+        'channelId': s.channelId,
+        'kind': s.video ? 'video' : 'audio',
+        'callerName': s.peerName,
+        'callerId': s.peerId,
+        'expiresAt': _ringingUntil?.millisecondsSinceEpoch,
+      }));
+    }
+  }
+
+  DateTime? _ringingUntil;
 
   // ── Outgoing ──────────────────────────────────────────────────────────
   /// Starts a call to the other person of a 1:1 chat. Returns an error
@@ -188,13 +213,21 @@ class CallController extends ChangeNotifier {
     s.speakerOn = s.video;
     session = s;
     notifyListeners();
-    // Ringtone + heads-up (also over other apps); cancelled on answer.
     final ringMs = int.tryParse(data['ringMs']?.toString() ?? '') ?? 45000;
-    unawaited(CallNotification.showIncoming({
-      ...data,
-      'callerName': s.peerName,
-      'expiresAt': data['expiresAt'] ?? DateTime.now().millisecondsSinceEpoch + ringMs,
-    }));
+    _ringingUntil = DateTime.now().add(Duration(milliseconds: ringMs));
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      // Vocle is on screen: ring with the phone's ringtone. A notification
+      // banner would sit on top of the call screen (device check 12-14).
+      unawaited(CallNotification.cancel(callId));
+      unawaited(_ring(true));
+    } else {
+      // Ringtone + heads-up over other apps / the lock screen.
+      unawaited(CallNotification.showIncoming({
+        ...data,
+        'callerName': s.peerName,
+        'expiresAt': data['expiresAt'] ?? DateTime.now().millisecondsSinceEpoch + ringMs,
+      }));
+    }
     unawaited(_setCallWindow(true));
     unawaited(_loadIceServers());
     _showPage();
@@ -223,6 +256,7 @@ class CallController extends ChangeNotifier {
   Future<void> answer() async {
     final s = session;
     if (s == null || s.phase != CallPhase.ringingIn) return;
+    unawaited(_ring(false));
     await CallNotification.cancel(s.callId);
     s.phase = CallPhase.connecting;
     notifyListeners();
@@ -533,6 +567,7 @@ class CallController extends ChangeNotifier {
     s.phase = CallPhase.ended;
     s.endMessage = message;
     notifyListeners();
+    unawaited(_ring(false));
     _teardownMedia();
     unawaited(_setCallWindow(false));
     // Leave "Call ended" on screen briefly, then close the page.
@@ -575,6 +610,12 @@ class CallController extends ChangeNotifier {
     _teardownMedia();
     session = null;
     notifyListeners();
+  }
+
+  Future<void> _ring(bool on) async {
+    try {
+      await _window.invokeMethod<void>('ring', {'on': on});
+    } catch (_) {}
   }
 
   Future<void> _setCallWindow(bool on) async {

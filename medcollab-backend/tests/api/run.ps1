@@ -13,6 +13,8 @@ $env:VOCLE_PORT = "$Port"
 $env:VOCLE_API = "http://127.0.0.1:$Port"
 # calls.test.mjs waits for "no answer": ring 3 s instead of 45 s locally.
 if (-not $env:CALL_RING_MS) { $env:CALL_RING_MS = '3000' }
+# ...and a 1 s (not 20 s) reconnect grace before a dropped call is ended.
+if (-not $env:CALL_DISCONNECT_GRACE_MS) { $env:CALL_DISCONNECT_GRACE_MS = '1000' }
 $failed = 0
 foreach ($s in $Suites) {
   $log = Join-Path ([IO.Path]::GetTempPath()) "vocle-api-$s.log"
