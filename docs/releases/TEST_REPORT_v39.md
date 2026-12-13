@@ -8,12 +8,17 @@ App 1.0.0+39 · run 2026-12-13/14 · Windows dev PC (Flutter 3.29.3, Node 22) ·
 | App tests | `flutter test` | **340 / 340 pass** (new: `test/beta_1214_test.dart` 16) |
 | Server API suites | `tests/api/run.ps1` (each suite on a fresh local backend) | **all pass** — calls 9/9 (new), beta-1213 12/12, beta-1126 10/10, handoff-voice 11/11, live-user-state ✓, needl-continue 6/6, privacy-views 22/22, voice-features 16/16 |
 | Push routing | `node --test tests/api/push-routing.unit.mjs` | 3 / 3 |
-| Functional catalog (Sriram, backend-all) | `run-backend.mjs` | **187 / 188** — FR-NDL-10 needs a product decision (unchanged since v38) |
+| Functional catalog (Sriram, backend-all) | `run-backend.mjs` | **187 / 188** — FR-NDL-10 needs a product decision (unchanged since v38). Rerun on the final code (`840709b`): FR-DM-02 hit a harness port collision (`EADDRINUSE`, SETUP error) and passes on rerun |
 | Catalog contracts | `npm run contracts` | 23 / 23 |
 | Security offline | manifest, media / data / cloudinary checks + self-tests + transport | **all pass** (manifest 691 cases, media, data, cloudinary self-tests + transport; zero network I/O) |
 | Coverage policy | `coverage-policy.mjs <origin/master>` | expected FAIL "new feature requires a newly registered regression testcase" (as in v38): the catalog is frozen until Sriram registers the proposed cases (spec F2); the declaration itself is valid |
-| iOS build | GitHub Actions `Vocle iOS build` (macOS) | **pass** — run 49086686393 on `37b2d68` (12-14 merge + call permission text) |
+| iOS build | GitHub Actions `Vocle iOS build` (macOS) | **pass** — run 49086686393 on `37b2d68` (12-14 merge + call permission text) and again on `5b59718` (device-check fixes) |
 | Device (emulator, Android 15, real taps) | release APK install + launch; debug build against the local backend with a scripted second doctor | **pass** — see "Device check" below |
+
+## Build
+- `Vocle-v39.apk` — versionCode 39, 113.3 MB, SHA-256 `6B407F9AD5B87C60451FD3E68A9539F974BC01008BBCF9F4695135BD3FCF4EB9` (built from `840709b`).
+- Size grew from 66.7 MB (v38): the calling library adds native code for four processor types. A phone-only (arm64) build would be about half the size.
+- The first v39 build (before the device-check fixes) was installed and launched on the emulator; the final build adds two small call fixes and was not re-launched.
 
 ## Frozen verifiers that caught regressions during the round (fixed, not edited)
 - **FR-NDL-37** expected the exact text "Could not load Needls"; the new resilient tab had a longer sentence. Restored the title; the hint moved to a second line.
