@@ -315,7 +315,7 @@ jobs:
           fi
           cat "$VOCLE_FLUTTER_OUTPUT/report.md" >> "$GITHUB_STEP_SUMMARY"
           node tests/developer-workflow/qa.mjs "$VOCLE_FLUTTER_OUTPUT/report.json" "$VOCLE_FLUTTER_OUTPUT"
-          node -e 'const r=require(process.argv[1]); if (!r.complete || r.implementedAndExecuted !== 103) process.exit(1)' "$VOCLE_FLUTTER_OUTPUT/report.json"
+          node -e 'const r=require(process.argv[1]); const {tier}=require("./tests/functional-regression/contracts/catalog-counts.json"); if (!r.complete || r.implementedAndExecuted !== tier.F) process.exit(1)' "$VOCLE_FLUTTER_OUTPUT/report.json"
           echo "catalog_exit=${CATALOG_EXIT:-missing}; retained_exit=${RETAINED_EXIT:-missing}" >> "$GITHUB_STEP_SUMMARY"
       - name: Generate detailed offline Flutter dashboard even after setup failure
         if: always()
@@ -355,7 +355,7 @@ jobs:
           test "$ARTIFACT_RESULT" = success
           test "$CATALOG_EXIT" = 0
           test "$RETAINED_EXIT" = 0
-          node -e 'const r=require(process.argv[1]); if (!r.fullSuccess || !r.complete || r.counts.PASS !== 103) process.exit(1)' "$VOCLE_FLUTTER_OUTPUT/report.json"
+          node -e 'const r=require(process.argv[1]); const {tier}=require("./tests/functional-regression/contracts/catalog-counts.json"); if (!r.fullSuccess || !r.complete || r.counts.PASS !== tier.F) process.exit(1)' "$VOCLE_FLUTTER_OUTPUT/report.json"
 
   summary:
     name: Summary
@@ -426,7 +426,7 @@ jobs:
           EXECUTE_RESULT: ${{ needs.execute.result }}
           FLUTTER_RESULT: ${{ needs.flutter.result }}
         run: |
-          echo 'Functional catalog: 313 total / 291 backend and Flutter / 22 separately selected Android' >> "$GITHUB_STEP_SUMMARY"
+          node -e 'const {total,tier}=require("./tests/functional-regression/contracts/catalog-counts.json"); console.log(`Functional catalog: ${total} total / ${tier.B + tier.F} backend and Flutter / ${tier.D} separately selected Android`)' >> "$GITHUB_STEP_SUMMARY"
           test "$DETECT_RESULT" = success
           test "$EXECUTE_RESULT" = success
           test "$FLUTTER_RESULT" = success

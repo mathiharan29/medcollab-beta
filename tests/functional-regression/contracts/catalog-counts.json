@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "total": 313,
+  "tier": {
+    "B": 188,
+    "F": 103,
+    "D": 22
+  },
+  "coverage": {
+    "EXISTING": 48,
+    "NEW": 265
+  },
+  "priority": {
+    "P0": 166,
+    "P1": 137,
+    "P2": 10
+  },
+  "module": {
+    "AUTH": 13,
+    "PRO": 6,
+    "DISC": 4,
+    "SPC": 11,
+    "CH": 8,
+    "REQ": 9,
+    "DM": 14,
+    "MSG": 13,
+    "THR": 6,
+    "SOC": 7,
+    "HOF": 29,
+    "MED": 11,
+    "NOT": 9,
+    "PUSH": 6,
+    "RT": 10,
+    "SRCH": 6,
+    "SUP": 5,
+    "NAV": 5,
+    "OFF": 6,
+    "SAVE": 3,
+    "HOME": 3,
+    "LINK": 4,
+    "RUN": 4,
+    "JRN": 6,
+    "NDL": 55,
+    "ADM": 2,
+    "AST": 42,
+    "VCE": 16
+  }
+}

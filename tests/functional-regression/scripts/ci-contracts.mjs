@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadFeature } from './feature-registry.mjs';
+import { catalogCounts, catalogCountIssues } from './catalog-contract.mjs';
 
 export const harnessRoot = resolve(fileURLToPath(new URL('../', import.meta.url)));
 export const environmentContractVersion = 1;
@@ -17,7 +18,8 @@ export const statuses = Object.freeze(['PASS', 'FAIL', 'ERROR', 'BLOCKED', 'NEED
 
 export async function catalogCases() {
   const catalog = JSON.parse(await readFile(join(harnessRoot, 'catalog.json'), 'utf8'));
-  if (catalog.cases.length !== 313 || new Set(catalog.cases.map((item) => item.id)).size !== 313) throw new Error('Catalog size/uniqueness changed');
+  const issues = catalogCountIssues(catalog.cases);
+  if (issues.length) throw new Error(issues.join(' | '));
   return catalog.cases;
 }
 
@@ -32,7 +34,7 @@ export function selectBackend(cases, scope, affectedModules = []) {
     selectedIds.add(dependency);
   }
   const selected = cases.filter((item) => selectedIds.has(item.id));
-  if (scope === 'backend-all' && selected.length !== 188) throw new Error('Backend-all requires 188 catalog IDs');
+  if (scope === 'backend-all' && selected.length !== catalogCounts.tier.B) throw new Error(`Backend-all requires ${catalogCounts.tier.B} catalog IDs`);
   return selected;
 }
 
@@ -55,5 +57,5 @@ export function validateResultSet({ selected, results, targetSha, harnessSha, so
 }
 
 export function completeBackendSuccess({ scope, selected, tally, cleanup, provenance }) {
-  return scope === 'backend-all' && selected.length === 188 && tally.PASS === 188 && statuses.filter((status) => status !== 'PASS').every((status) => tally[status] === 0) && cleanup.status === 'PASS' && provenance.status === 'PASS';
+  return scope === 'backend-all' && selected.length === catalogCounts.tier.B && tally.PASS === catalogCounts.tier.B && statuses.filter((status) => status !== 'PASS').every((status) => tally[status] === 0) && cleanup.status === 'PASS' && provenance.status === 'PASS';
 }

@@ -1,9 +1,10 @@
+import { catalogCounts } from './catalog-contract.mjs';
 import { readFile } from 'node:fs/promises';
 
 export function validateFeatureRegistry(registry, cases) {
   const catalog = new Map(cases.map(row => [row.id, row]));
   if (registry.schemaVersion !== 1 || !Array.isArray(registry.features) ||
-      registry.catalogCount !== cases.length || catalog.size !== cases.length) {
+      cases.length !== catalogCounts.total || catalog.size !== cases.length) {
     throw new Error('Feature registry schema or catalog count mismatch');
   }
   const features = new Map();

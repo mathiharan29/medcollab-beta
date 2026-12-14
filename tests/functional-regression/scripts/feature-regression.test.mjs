@@ -38,7 +38,7 @@ test('invalid, unknown, duplicate and unmapped registry entries are rejected', (
     copy => { copy.features[0].caseIds.push('FR-NOT-99'); },
     copy => { copy.features[0].caseIds.push(copy.features[0].caseIds[0]); },
     copy => { copy.features[0].caseIds = []; },
-    copy => { copy.catalogCount++; },
+    copy => { copy.schemaVersion++; },
     copy => { for (const item of copy.features) item.caseIds = item.caseIds.filter(id => id !== 'FR-NDL-55'); },
   ]) {
     const copy = structuredClone(registry);

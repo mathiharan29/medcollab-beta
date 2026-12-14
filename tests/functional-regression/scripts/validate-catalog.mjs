@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCatalog, moduleNames } from './catalog-source.mjs';
 import { scenarios } from '../../../tests/sanity/src/scenarios.js';
 import { validateFeatures } from './validate-features.mjs';
+import { catalogCounts, catalogCountIssues, frozenCatalogIssues } from './catalog-contract.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../../', import.meta.url)));
 const path = resolve(root, 'tests/functional-regression/catalog.json');
@@ -15,20 +15,14 @@ const expect = (condition, message) => { if (!condition) issues.push(message); }
 const ids = stored.cases.map((row) => row.id);
 const byId = new Map(stored.cases.map((row) => [row.id, row]));
 const count = (predicate) => stored.cases.filter(predicate).length;
-const moduleTotals = { AUTH: 13, PRO: 6, DISC: 4, SPC: 11, CH: 8, REQ: 9, DM: 14, MSG: 13, THR: 6, SOC: 7, HOF: 29, MED: 11, NOT: 9, PUSH: 6, RT: 10, SRCH: 6, SUP: 5, NAV: 5, OFF: 6, SAVE: 3, HOME: 3, LINK: 4, RUN: 4, JRN: 6, NDL: 55, ADM: 2, AST: 42, VCE: 16 };
+
 
 expect(stored.schemaVersion === 1, 'Unsupported schemaVersion');
-expect(stored.cases.length === 313, `Expected 313 cases; found ${stored.cases.length}`);
-expect(new Set(ids).size === ids.length, 'Duplicate catalog IDs');
-expect(count((row) => row.coverage === 'EXISTING') === 48, 'Expected 48 retained sanity cases');
-expect(count((row) => row.coverage === 'NEW') === 265, 'Expected 265 new cases');
-for (const [tier, expected] of Object.entries({ B: 188, F: 103, D: 22 })) expect(count((row) => row.tier === tier) === expected, `${tier} tier count mismatch`);
-for (const [priority, expected] of Object.entries({ P0: 166, P1: 137, P2: 10 })) expect(count((row) => row.priority === priority) === expected, `${priority} priority count mismatch`);
-for (const [module, expected] of Object.entries(moduleTotals)) expect(count((row) => row.module === module) === expected, `${module} module count mismatch`);
-expect(Object.keys(moduleNames).length === Object.keys(moduleTotals).length, 'Module mapping count mismatch');
+issues.push(...catalogCountIssues(stored.cases));
+expect(Object.keys(moduleNames).sort().join(',') === Object.keys(catalogCounts.module).sort().join(','), 'Module mapping differs from count contract');
 
 const sanityIds = new Set(scenarios.map((scenario) => scenario.id));
-expect(sanityIds.size === 48, 'Source sanity registry no longer contains 48 unique IDs');
+expect(sanityIds.size === catalogCounts.coverage.EXISTING, 'Source sanity registry count changed');
 for (const id of sanityIds) expect(byId.get(id)?.coverage === 'EXISTING', `Retained sanity ID missing: ${id}`);
 for (const row of stored.cases) {
   expect(['B', 'F', 'D'].includes(row.tier), `${row.id}: invalid tier`);
@@ -47,8 +41,7 @@ for (const row of stored.cases) {
 expect(JSON.stringify(stored.cases) === JSON.stringify(parsed), 'Registry differs from source catalog; regenerate and review changes');
 
 const baseline=JSON.parse(await readFile(resolve(root,'tests/functional-regression/contracts/catalog-baseline.json'),'utf8'));
-expect(createHash('sha256').update(JSON.stringify(stored.cases.slice(0,187))).digest('hex')===baseline.casesSha256,'Original 187 catalog rows changed');
-expect(JSON.stringify(stored.cases.slice(0,187).map(c=>c.id))===JSON.stringify(baseline.ids),'Original ID ordering changed');
+issues.push(...frozenCatalogIssues(stored.cases, baseline));
 
 const ledger = await readFile(resolve(root, 'tests/functional-regression/contracts/decisions.md'), 'utf8');
 for (let number = 1; number <= 14; number++) expect(ledger.includes(`| Q${number} |`), `Missing Q${number} ledger row`);

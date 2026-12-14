@@ -30,7 +30,7 @@ STILL_PASSING. Security OBSERVATION and other uncertain statuses remain distinct
 each security suite uses its own manifest/evidence contract. Scanner step records
 are workflow checks, not application tests or published raw secret matches.
 
-The combined PR report lists 313 cases. It expects 291 backend and Flutter results.
+The combined PR report lists the full catalog. It expects every backend and Flutter result in the [catalog count contract](../functional-regression/contracts/catalog-counts.json).
 It lists the 22 Android cases as SKIP with `executed: false` because they run separately.
 Eight use the hosted Voice Assistant audio selections and fourteen have local
 Android coverage. Missing required hosted lanes remain ERROR. Each Android result

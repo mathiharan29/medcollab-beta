@@ -18,3 +18,18 @@ Founder decisions are recorded in `docs/PRODUCT_DECISIONS_2026-10-25.md`. The la
 | Q12 | Handoff acknowledgement wording and local-day overdue labels | RESOLVED | Phone local midnight labels; wording OK; server status unchanged. |
 | Q13 | Forwarded message-link target and media forwarding contract | RESOLVED | Deep link opens chat/message when logged in; login when logged out. |
 | Q14 | Pending approval/admin setting UX without management routes | RESOLVED | Join shows Pending; admin list + approve; approved user enters channels. |
+
+
+## Reconciliation on 14 December 2026
+
+The catalog frozen at 187 cases keeps its original ID order. The approved product contracts from 459c7a7 are recorded at application revision `66c394ad4a6fc3317d5439077c2b94890139eba2`.
+
+| Case | Fields | Prior contract | Recorded contract |
+|---|---|---|---|
+| FR-SOC-01 | actions, expected | A user has one reaction. A new emoji replaces it. | A user can keep several emojis. Toggling the same emoji removes that reaction only. Compare emitted and stored reactions. |
+| FR-NOT-01 | expected | An ordinary notification is suppressed while viewing the channel. | Ordinary messages still send a phone push while viewing, without a new Alerts row. Emergency alerts and sender exclusion are preserved. |
+| FR-LINK-01 | expected | Forwarding builds a text payload containing attribution, source link, body and media URL. | The server copies authorized source content and preserves attribution. A retry reuses one key and a failed send leaves the sheet open. |
+
+The previous digest was `69275f594fb0861fbf699e34bf483ba4abf981026585b3ff633f04b4a55ffc74`.
+The new digest is `66cc84c953226358826983599b9ff1778aadcd7ba3001aa9a565c185ee8bf81a`.
+Both are SHA-256 of the UTF-8 JSON.stringify of the first 187 rows. No other field or ID changed in the pinned range.

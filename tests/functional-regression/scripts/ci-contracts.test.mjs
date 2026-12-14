@@ -1,3 +1,4 @@
+import { catalogCounts } from './catalog-contract.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +10,7 @@ const targetSha = 'a'.repeat(40), harnessSha = 'b'.repeat(40), fingerprint = 'c'
 const cases = await catalogCases();
 const selected = selectBackend(cases, 'backend-all');
 const expectedIds = selected.map((item) => item.id);
-const tally = Object.fromEntries(statuses.map((status) => [status, status === 'PASS' ? 188 : 0]));
+const tally = Object.fromEntries(statuses.map((status) => [status, status === 'PASS' ? catalogCounts.tier.B : 0]));
 const cleanup = { status: 'PASS' };
 const provenance = { status: 'PASS', targetSha, harnessSha };
 const reportArtifact = { digest: `sha256:${'d'.repeat(64)}`, expired: false };
@@ -17,11 +18,11 @@ const evidence = { schemaVersion: 1, environmentContractVersion, targetRepositor
   sourceKind: 'upstream-read-only', scope: 'backend-all', targetSha, harnessSha, fingerprint, result: 'PASS', verifiedBackendAll: true,
   provenance, cleanup, reportArtifactDigest: reportArtifact.digest, selectedIds: expectedIds, tally, resultsSha256: 'e'.repeat(64) };
 
-test('catalog selection keeps all 188 backend IDs and retained 48', () => {
-  assert.equal(selected.length, 188);
+test('catalog selection keeps every backend ID and all retained sanity cases', () => {
+  assert.equal(selected.length, catalogCounts.tier.B);
   const subset = selectBackend(cases, 'backend-p0');
-  assert(subset.length >= 48 && subset.length < 188);
-  assert.equal(subset.filter((item) => item.coverage === 'EXISTING').length, 48);
+  assert(subset.length >= catalogCounts.coverage.EXISTING && subset.length < catalogCounts.tier.B);
+  assert.equal(subset.filter((item) => item.coverage === 'EXISTING').length, catalogCounts.coverage.EXISTING);
 });
 
 test('fork changes select mapped modules; unknown shared changes select all', () => {
@@ -41,7 +42,7 @@ test('Flutter lane runs for client and reporter changes, and unknown diffs', () 
 
 test('full success requires exact IDs, status, source and cleanup', () => {
   const results = selected.map((item) => ({ id: item.id, status: 'PASS' }));
-  assert.equal(validateResultSet({ selected, results, targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }).PASS, 188);
+  assert.equal(validateResultSet({ selected, results, targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }).PASS, catalogCounts.tier.B);
   assert(completeBackendSuccess({ scope: 'backend-all', selected, tally, cleanup, provenance }));
   assert(!completeBackendSuccess({ scope: 'backend-p0', selected, tally, cleanup, provenance }));
   assert.throws(() => validateResultSet({ selected, results: results.slice(1), targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }), /Missing/);

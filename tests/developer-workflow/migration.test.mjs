@@ -1,9 +1,11 @@
+import { catalogCounts } from '../functional-regression/scripts/catalog-contract.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { hostedVoiceIds } from '../functional-regression/scripts/device-contracts.mjs';
 import { addLocalOnlyAndroid } from '../reporting/coverage.mjs';
 import { normalize, root, summary } from '../reporting/report.mjs';
 import { scenarioMetadata } from '../reporting/scenarios.mjs';
@@ -48,13 +50,17 @@ test('the combined report leaves separately selected Android cases unexecuted',a
   const metadata=await scenarioMetadata(root);
   const hosted=normalize({scope:'full',results:metadata.filter(c=>c.tier!=='D').map(c=>({id:c.id,status:'PASS',executed:true}))},metadata,{suite:'developer'});
   const rows=addLocalOnlyAndroid(hosted.results,metadata,hosted.source,hosted.harness);
-  assert.equal(rows.length,313);assert.equal(rows.filter(r=>r.executed).length,291);assert.equal(rows.filter(r=>r.status==='PASS').length,291);
-  assert.equal(rows.filter(r=>r.executionMode==='LOCAL_ONLY'&&r.status==='SKIP'&&!r.executed).length,14);
-  assert.equal(rows.filter(r=>r.executionMode==='HOSTED'&&r.status==='SKIP'&&!r.executed).length,8);
+  const { B, F, D } = catalogCounts.tier;
+  const hostedCount = B + F;
+  assert.equal(rows.length, catalogCounts.total);
+  assert.equal(rows.filter(r=>r.executed).length, hostedCount);
+  assert.equal(rows.filter(r=>r.status==='PASS').length, hostedCount);
+  assert.equal(rows.filter(r=>r.executionMode==='LOCAL_ONLY'&&r.status==='SKIP'&&!r.executed).length, D - hostedVoiceIds.length);
+  assert.equal(rows.filter(r=>r.executionMode==='HOSTED'&&r.status==='SKIP'&&!r.executed).length, hostedVoiceIds.length);
   assert.throws(()=>addLocalOnlyAndroid(rows,metadata,hosted.source,hosted.harness),/cannot be relabeled/);
-  assert.equal(normalize({},metadata,{suite:'backend'}).counts.ERROR,188);
-  assert.equal(normalize({},metadata,{suite:'flutter'}).counts.ERROR,103);
-  assert(summary(hosted).includes('313 total / 291 backend and Flutter / 8 separately hosted Android / 14 local Android'));
+  assert.equal(normalize({},metadata,{suite:'backend'}).counts.ERROR, B);
+  assert.equal(normalize({},metadata,{suite:'flutter'}).counts.ERROR, F);
+  assert(summary(hosted).includes(`${catalogCounts.total} total / ${hostedCount} backend and Flutter / ${hostedVoiceIds.length} separately hosted Android / ${D - hostedVoiceIds.length} local Android`));
   const old=process.env.GITHUB_RUN_ID;process.env.GITHUB_RUN_ID='42';
   try{assert.throws(()=>normalize({},metadata,{suite:'device'}),/LOCAL_ONLY/);}finally{if(old===undefined)delete process.env.GITHUB_RUN_ID;else process.env.GITHUB_RUN_ID=old;}
 });
