@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join as joinPath } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
 import { connectSocket, waitFor } from '../src/socket.mjs';
 
@@ -10,9 +12,14 @@ async function fixture(identity, request, name) {
 }
 
 const cases = [{
-  id: 'FR-NOT-01', module: 'NOT',
-  run: async ({ identity, request, db, origin }) => {
+  id: 'FR-NOT-01', module: 'NOT', fakeFirebase: true,
+  run: async ({ identity, request, db, origin, inbox: providerInbox, waitForBackendLog }) => {
     const { a, b, general, emergency } = await fixture(identity, request, 'Synthetic Viewed Notifications');
+    const senderToken = 'synthetic-fcm-viewed-A';
+    const recipientToken = 'synthetic-fcm-viewed-B';
+    for (const [person, token] of [[a, senderToken], [b, recipientToken]]) {
+      await request('/api/users/me/fcm-token', { method: 'PUT', token: person.token, body: { token } });
+    }
     const socket = await connectSocket(null, origin, b.token);
     try {
       const join = async (channelId) => {
@@ -29,12 +36,28 @@ const cases = [{
       const ordinaryViewed = await send('Synthetic ordinary while viewing');
       const emergencyNotification = waitFor(socket, 'new_notification', (payload) => payload?.body === 'Synthetic emergency while viewing');
       const urgentViewed = await send('Synthetic emergency while viewing', 'emergency');
-      assert.equal((await emergencyNotification).referenceId, urgentViewed._id);
+      const urgentNotice = await emergencyNotification;
+      assert.equal(urgentNotice.referenceId, urgentViewed._id);
       socket.emit('leave_channel', { channelId: general });
       await join(emergency); // Ordered socket acknowledgement confirms leave was handled first.
       const laterNotification = waitFor(socket, 'new_notification', (payload) => payload?.body === 'Synthetic ordinary after leaving');
       const ordinaryAfterLeave = (await request(`/api/channels/${general}/messages`, { method: 'POST', token: a.token, body: { content: { text: 'Synthetic ordinary after leaving' } }, expectedStatus: 201 })).data.message;
-      assert.equal((await laterNotification).referenceId, ordinaryAfterLeave._id);
+      const laterNotice = await laterNotification;
+      assert.equal(laterNotice.referenceId, ordinaryAfterLeave._id);
+      await Promise.all(['none', urgentNotice._id, laterNotice._id].map(id =>
+        waitForBackendLog(`VOCLE_FAKE_FCM_CAPTURE ${id} ${recipientToken} success`)));
+      const deliveries = (await readFile(joinPath(providerInbox, 'fcm-capture.ndjson'), 'utf8')).trim()
+        .split('\n').map(line => JSON.parse(line).message);
+      const sourceIds = [ordinaryViewed._id, urgentViewed._id, ordinaryAfterLeave._id];
+      const observed = deliveries.filter(message => sourceIds.includes(message.data.messageId));
+      assert.deepEqual(observed.map(message => message.data.messageId).sort(), sourceIds.sort());
+      assert.ok(observed.every(message => message.token === recipientToken && message.data.channelId === general));
+      const viewedPush = observed.find(message => message.data.messageId === ordinaryViewed._id);
+      assert.equal(viewedPush.data.type, 'new_message');
+      assert.equal(viewedPush.data.notificationId, '', 'Viewed ordinary pushes carry no Alerts row ID');
+      const urgentPush = observed.find(message => message.data.messageId === urgentViewed._id);
+      assert.equal(urgentPush.data.type, 'emergency_alert');
+      assert.equal(urgentPush.data.notificationId, urgentNotice._id);
       const inbox = await request('/api/notifications', { token: b.token });
       const ids = inbox.data.notifications.map((item) => item.referenceId);
       assert.deepEqual(new Set(ids), new Set([urgentViewed._id, ordinaryAfterLeave._id]));

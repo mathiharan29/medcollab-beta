@@ -31,7 +31,7 @@ const context = {
 };
 const overrides = {
   'message-requests-02': 'Doctor A sends a request to fictional Doctor D, who has opted in. Doctor D accepts it. Both doctors should see the same private conversation, and Doctor A should receive an acceptance notification naming that conversation.',
-  'FR-REQ-05': 'A doctor accepts a private-message request while the test deliberately interrupts database work after the request-state write. Reload the request and conversation, then retry. The product must decide how an accepted request without a conversation should recover; a successful HTTP response alone does not prove recovery.',
+  'FR-REQ-05': 'A doctor accepts a private-message request while the test deliberately interrupts database work after the request-state write. Reload the request and conversation, then retry. Retry must recover exactly one shared conversation, which both participants can reopen by the same ID.',
   'FR-PUSH-05': 'A doctor receives several synthetic notifications in one channel. The Android notification shade should group them, a tap should open that exact conversation, and a reply submitted with the injected native token should persist exactly once.',
 };
 

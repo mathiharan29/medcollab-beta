@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
 import { connectSocket, waitFor } from '../src/socket.mjs';
 
@@ -328,8 +330,8 @@ const cases = [{
     } finally { socket.disconnect(); }
   },
 }, {
-  id: 'FR-MSG-08', module: 'MSG',
-  run: async ({ identity, request, db, origin }) => {
+  id: 'FR-MSG-08', module: 'MSG', fakeFirebase: true,
+  run: async ({ identity, request, db, origin, inbox, waitForBackendLog }) => {
     const a = await identity('A');
     const created = await request('/api/spaces', { method: 'POST', token: a.token, body: { name: 'Synthetic Response Loss', type: 'department' }, expectedStatus: 201 });
     const channelId = created.data.channels.find((channel) => channel.name === 'general')._id;
@@ -379,6 +381,65 @@ const cases = [{
         'Reconcile-before-resend must observe a single committed message'
       );
     } finally { await new Promise((resolve) => proxy.close(resolve)); }
+
+    const b = await identity('B');
+    await request('/api/spaces/join', {
+      method: 'POST', token: b.token, body: { inviteCode: created.data.space.inviteCode },
+    });
+    const pushToken = 'synthetic-fcm-idempotency-B';
+    await request('/api/users/me/fcm-token', { method: 'PUT', token: b.token, body: { token: pushToken } });
+    const text = 'Synthetic keyed retry';
+    const key = 'synthetic-keyed-send';
+    const send = (person, targetPath = path) => request(targetPath, {
+      method: 'POST', token: person.token, body: { clientMessageId: key, content: { text } }, expectedStatus: [200, 201],
+    });
+    const socket = await connectSocket(null, origin, b.token);
+    const messageIds = [];
+    const collectMessage = item => {
+      if (item.content?.text === text) messageIds.push(item._id);
+    };
+    socket.on('new_message', collectMessage);
+    try {
+      // Observe the personal room only. A socket in both rooms receives the
+      // existing channel fan-out and personal fallback for the same write.
+      const emitted = waitFor(socket, 'new_message', item => item.content?.text === text);
+      const notified = waitFor(socket, 'new_notification', item => item.body === text);
+      const [first, retry] = await Promise.all([send(a), send(a)]);
+      assert.deepEqual([first.status, retry.status].sort(), [200, 201]);
+      const messageId = first.data.message._id;
+      assert.ok(messageId);
+      assert.equal(retry.data.message._id, messageId);
+      assert.equal((await emitted)._id, messageId);
+      const replay = await send(a);
+      assert.equal(replay.status, 200);
+      assert.equal(replay.data.duplicate, true);
+      assert.equal(replay.data.message._id, messageId);
+      const notice = await notified;
+      assert.equal(notice.referenceId, messageId);
+      await waitForBackendLog(`VOCLE_FAKE_FCM_CAPTURE ${notice._id} ${pushToken} success`);
+      assert.deepEqual(messageIds, [messageId]);
+      const detail = (await request(`/api/channels/${channelId}`, { token: b.token })).data.channel;
+      assert.equal(detail.lastMessage.messageId, messageId);
+      const pushes = (await readFile(join(inbox, 'fcm-capture.ndjson'), 'utf8')).trim().split('\n')
+        .map(line => JSON.parse(line).message).filter(message => message.data.messageId === messageId);
+      assert.deepEqual(pushes.map(message => message.token), [pushToken]);
+
+      const otherSender = await send(b);
+      const otherChannel = (await request(`/api/spaces/${created.data.space._id}/channels`, {
+        method: 'POST', token: a.token, body: { name: 'key-scope-fixture' }, expectedStatus: 201,
+      })).data.channel._id;
+      const otherTarget = await send(a, `/api/channels/${otherChannel}/messages`);
+      assert.equal(new Set([messageId, otherSender.data.message._id, otherTarget.data.message._id]).size, 3);
+      await db(async connection => {
+        const stored = await connection.collection('messages').find({ clientMessageId: key }).toArray();
+        assert.equal(stored.length, 3, 'The key is scoped to sender and conversation');
+        const sameScope = stored.filter(row => String(row.channelId) === channelId && String(row.senderId) === a.userId);
+        assert.deepEqual(sameScope.map(row => String(row._id)), [messageId]);
+      });
+    } finally {
+      socket.off('new_message', collectMessage);
+      socket.disconnect();
+    }
   },
 }, {
   id: 'FR-MSG-02', module: 'MSG',

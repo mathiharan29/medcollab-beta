@@ -245,6 +245,12 @@ export async function startDeviceServer({ adb, serial, caseId }) {
       voiceDms[label] = direct.data.channel._id;
     }
     const voiceDmId = voiceDms.B;
+    const voiceDmText = caseId === 'FR-VCE-14' ? 'Synthetic text beside a Needl Voice clip' : undefined;
+    if (voiceDmText) {
+      await request(`/api/channels/${voiceDmId}/messages`, {
+        method: 'POST', token: people.B.token, body: { content: { text: voiceDmText } }, expectedStatus: 201,
+      });
+    }
     let voiceNeedlId;
     if (digital?.some(entry => entry.action === 'needl')) {
       const made = await request('/api/channels/group-dm', { method: 'POST', token: people.A.token,
@@ -253,7 +259,7 @@ export async function startDeviceServer({ adb, serial, caseId }) {
       await request(`/api/channels/${voiceNeedlId}`, { method: 'PUT', token: people.A.token,
         body: { name: 'Nurse Station' } });
     }
-    fixture = { voiceDmId, voiceDms, ...people, spaceId, channelId, otherChannelId: other.data.channel._id,
+    fixture = { voiceDmId, voiceDmText, voiceDms, ...people, spaceId, channelId, otherChannelId: other.data.channel._id,
       invites: invites.slice(0, 4), pendingInvite: invites[4], handoffId, voiceNeedlId };
     const oid = (connection, value) => new connection.base.Types.ObjectId(value);
     if (digital) {
@@ -445,6 +451,13 @@ export async function startDeviceServer({ adb, serial, caseId }) {
             const clips = await observe(read, rows => rows.some(message =>
               ['done', 'unavailable'].includes(message.content.transcriptStatus)), 'recipient voice history and terminal transcript status');
             assert.equal(clips.length, 1);
+            for (const participant of [people.A, people.B]) {
+              const textHistory = (await request(`/api/channels/${voiceDmId}/messages`, {
+                token: participant.token,
+              })).data.messages;
+              assert.ok(textHistory.some(message => message.content?.text === voiceDmText), 'The normal DM has the known text fixture');
+              assert.ok(textHistory.every(message => message._id !== clips[0]._id), 'The voice-mode clip stays out of normal DM history');
+            }
             answer = { message: clips[0] };
             break;
           }

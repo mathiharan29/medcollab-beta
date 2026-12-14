@@ -226,7 +226,7 @@ const cases = [{
   },
 }, {
   id: 'FR-HOF-08', module: 'HOF',
-  run: async ({ identity, request, db }) => {
+  run: async ({ identity, request, db, origin }) => {
     const f = await fixture(identity, request, 'Synthetic Handoff Notes');
     const d = await draft(f, request);
     await request(`/api/handoffs/${d._id}/submit`, { method: 'POST', token: f.a.token });
@@ -241,14 +241,44 @@ const cases = [{
       assert.ok(Date.parse(last.createdAt) > 0);
     }
     for (const text of ['', '   ', 'N'.repeat(1001)]) await request(`/api/handoffs/${d._id}/notes`, { method: 'POST', token: f.b.token, body: { text }, expectedStatus: 400 });
+    const bytes = syntheticWav(2);
+    const media = await uploadVoice(request, f.b.token, 'synthetic-reply.wav', 'handoff', bytes);
+    const voiceNote = { url: media.url, mimeType: media.mimeType, durationMs: 1000, waveform: [10, 40, 90] };
+    const notesPath = `/api/handoffs/${d._id}/notes`;
+    await request(notesPath, { method: 'POST', token: f.c.token, body: { voiceNote }, expectedStatus: 403 });
+    await request(notesPath, { method: 'POST', token: f.b.token, body: {
+      voiceNote: { ...voiceNote, url: 'https://synthetic.invalid/untrusted.wav' },
+    }, expectedStatus: 400 });
+
+    const texts = ['', 'Synthetic voice with text'];
+    for (const text of texts) {
+      await request(notesPath, { method: 'POST', token: f.b.token, body: { text, voiceNote, kind: 'note' } });
+    }
     const detail = (await request(`/api/handoffs/${d._id}`, { token: f.a.token })).data.handoff;
-    assert.deepEqual(detail.writeBackNotes.map((item) => item.kind), kinds);
+    assert.deepEqual(detail.writeBackNotes.map(item => item.kind), [...kinds, 'note', 'note']);
     assert.equal(detail.status, 'submitted');
     assert.equal(detail.patients[0].clinicalAlias, 'Synthetic alpha');
     const row = await stored(db, d._id);
-    assert.equal(row.writeBackNotes.length, 5);
+    assert.equal(row.writeBackNotes.length, kinds.length + texts.length);
     assert.equal(row.status, 'submitted');
     assert.equal(row.patients.length, 1);
+    for (const [index, expectedText] of texts.entries()) {
+      const visible = detail.writeBackNotes[kinds.length + index];
+      const persisted = row.writeBackNotes[kinds.length + index];
+      assert.equal(visible.authorId._id, f.b.userId);
+      assert.equal(String(persisted.authorId), f.b.userId);
+      for (const note of [visible, persisted]) {
+        assert.equal(note.text, expectedText);
+        assert.equal(String(note.voiceNote.recordedBy), f.b.userId);
+        for (const [field, expected] of Object.entries(voiceNote)) assert.deepEqual(note.voiceNote[field], expected);
+      }
+    }
+    assert.equal(new URL(voiceNote.url).origin, origin);
+    const audio = await fetch(voiceNote.url, {
+      headers: { authorization: `Bearer ${f.a.token}` }, signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(audio.status, 200);
+    assert.deepEqual(Buffer.from(await audio.arrayBuffer()), bytes);
   },
 }, {
   id: 'FR-HOF-06', module: 'HOF',

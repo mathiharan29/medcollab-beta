@@ -12,31 +12,57 @@ async function fixture(identity, request, name, labels = ['A', 'B']) {
 const cases = [{
   id: 'FR-SOC-01', module: 'SOC',
   run: async ({ identity, request, db, origin }) => {
-    const { people, channelId } = await fixture(identity, request, 'Synthetic Reaction Switch');
+    const { people, channelId } = await fixture(identity, request, 'Synthetic Reaction Switch', ['A', 'B', 'C']);
     const path = `/api/channels/${channelId}/messages`;
     const root = (await request(path, { method: 'POST', token: people.A.token, body: { content: { text: 'Synthetic reaction target' } }, expectedStatus: 201 })).data.message;
     const socket = await connectSocket(null, origin, people.A.token);
     try {
       const joined = waitFor(socket, 'join_channel', (event) => event?.success === true && event.channelId === channelId);
       socket.emit('join_channel', { channelId }); await joined;
-      const react = async (person, emoji) => {
+      const ownersByEmoji = (reactions) => reactions.flatMap(item =>
+        item.userIds.map(id => JSON.stringify([item.emoji, String(id)]))).sort();
+      const react = async (person, emoji, active) => {
         const event = waitFor(socket, 'message_updated', (payload) => payload?.messageId === root._id && Array.isArray(payload.reactions));
-        const response = await request(`${path}/${root._id}/react`, { method: 'POST', token: person.token, body: { emoji } });
+        const response = await request(`${path}/${root._id}/react`, { method: 'POST', token: person.token, body: { emoji, ...(active === undefined ? {} : { active }) } });
         const update = await event;
-        assert.deepEqual(new Set(update.reactions.map((item) => item.emoji)), new Set(response.data.reactions.map((item) => item.emoji)));
+        assert.deepEqual(ownersByEmoji(update.reactions), ownersByEmoji(response.data.reactions));
         return response.data.reactions;
       };
       await react(people.A, '👍');
       await react(people.B, '👍');
       await react(people.B, '❤️');
       await react(people.A, '👍');
+      for (const active of [true, true, false, false]) {
+        const state = await react(people.A, '🎉', active);
+        const item = state.find(group => group.emoji === '🎉');
+        assert.deepEqual(item?.userIds ?? [], active ? [people.A.userId] : []);
+      }
+      const wave = { emoji: '👋', active: true };
+      await Promise.all(Object.values(people).map(person =>
+        request(`${path}/${root._id}/react`, { method: 'POST', token: person.token, body: wave })));
+      const afterRace = (await request(path, { token: people.A.token })).data.messages
+        .find(item => item._id === root._id).reactions;
+      assert.deepEqual(afterRace.find(item => item.emoji === wave.emoji).userIds.map(String).sort(),
+        Object.values(people).map(person => person.userId).sort());
+      for (const person of Object.values(people)) await react(person, wave.emoji, false);
+
+      const extra = ['🔥', '🎯', '🌟', '🙂', '👏', '✅'];
+      for (const emoji of extra) await react(people.B, emoji, true);
+      await request(`${path}/${root._id}/react`, {
+        method: 'POST', token: people.B.token, body: { emoji: '🚀', active: true }, expectedStatus: 400,
+      });
+      const atLimit = (await request(path, { token: people.B.token })).data.messages
+        .find(item => item._id === root._id).reactions;
+      assert.deepEqual(new Set(atLimit.map(item => item.emoji)), new Set(['👍', '❤️', ...extra]));
+      for (const emoji of extra) await react(people.B, emoji, false);
+
       const listed = await request(path, { token: people.B.token });
       const final = listed.data.messages.find((item) => item._id === root._id)?.reactions;
       assert.ok(final);
       const owners = final.flatMap((item) => item.userIds.map((id) => [item.emoji, id]));
       await db(async (connection) => {
         const stored = await connection.collection('messages').findOne({ _id: new connection.base.Types.ObjectId(root._id) });
-        assert.deepEqual(new Set(stored.reactions.map((item) => item.emoji)), new Set(final.map((item) => item.emoji)));
+        assert.deepEqual(ownersByEmoji(stored.reactions), ownersByEmoji(final));
       });
       // Product decision 2026-11-26: a doctor may add several emojis to one
       // message (adding ❤️ keeps B's 👍); the same emoji again removes it.

@@ -16,7 +16,7 @@ import 'package:medcollab_app/features/needl_voice/presentation/needl_voice_cubi
 
 import 'fakes/chat_fakes.dart';
 
-MessageModel _audio(String id, String sender, {String? transcript}) =>
+MessageModel _audio(String id, String sender, {String? transcript, bool? voiceMode}) =>
     MessageModel(
       id: id,
       channelId: 'c1',
@@ -25,7 +25,8 @@ MessageModel _audio(String id, String sender, {String? transcript}) =>
       content: MessageContent(
           mediaUrl: 'https://x/$id.wav',
           durationMs: 2000,
-          transcript: transcript),
+          transcript: transcript,
+          voiceMode: voiceMode),
     );
 
 class _Messages extends FakeMessageRepository {
@@ -33,6 +34,14 @@ class _Messages extends FakeMessageRepository {
   Future<MessagesPage>? history;
   bool failSend = false;
   int sends = 0;
+  final voiceHistoryChannels = <String>[];
+
+  @override
+  Future<MessagesPage> getVoiceMessages(String channelId,
+      {String? before, int limit = 50}) {
+    voiceHistoryChannels.add(channelId);
+    return super.getVoiceMessages(channelId, before: before, limit: limit);
+  }
   @override
   Future<MessagesPage> getMessages(String channelId,
       {String? before, int limit = 30}) async {
@@ -207,10 +216,20 @@ void main() {
       fileName: 'v.wav',
       mimeType: 'audio/wav');
 
-  test('FR-VCE-04 shows only voice messages of this chat', () async {
+  test('FR-VCE-04 opens voice history and excludes ordinary audio', () async {
+    messages.history = Future.value(MessagesPage(messages: [
+      _audio('explicit-voice', 'arjun', voiceMode: true),
+      _audio('ordinary-audio', 'arjun', voiceMode: false),
+      _audio('legacy-voice', 'arjun'),
+      const MessageModel(id: 'text', channelId: 'c1',
+          sender: UserModel(id: 'arjun', name: 'Arjun'),
+          content: MessageContent(text: 'Ordinary text')),
+    ], hasMore: false));
     final c = make();
     await _settle();
-    expect(c.state.clips.map((m) => m.id), ['a1']);
+    expect(messages.voiceHistoryChannels, ['c1']);
+    expect(c.state.clips.map((m) => m.id),
+        unorderedEquals(['explicit-voice', 'legacy-voice']));
     await c.close();
   });
 

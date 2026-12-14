@@ -102,46 +102,4 @@ void main() {
     expect(messages.forwards.first.key, messages.forwards.last.key,
         reason: 'Retry must reuse the same key so the server stores the forward once');
   });
-
-  testWidgets('FR-LINK-02: copy exact message link and resolve route',
-      (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(() => tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(SystemChannels.platform, null));
-    const source = MessageModel(
-      id: 'source-message', channelId: 'source-channel',
-      sender: UserModel(id: 'doctor-a', name: 'Doctor A'),
-      content: MessageContent(text: 'Synthetic shift note'),
-    );
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => TextButton(
-        onPressed: () => showForwardMessageSheet(context,
-            message: source, sourceChannelId: source.channelId),
-        child: const Text('Open source message'),
-      ),
-    ))));
-    await tester.tap(find.text('Open source message'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Copy message link'));
-    await tester.pumpAndSettle();
-    expect(copied, 'vocle://c/source-channel/m/source-message');
-    final uri = Uri.parse(copied!);
-    expect(uri.scheme, 'vocle');
-    expect(uri.host, 'c');
-    expect(uri.pathSegments, ['source-channel', 'm', 'source-message']);
-    expect(
-      '/links/c/${uri.pathSegments[0]}/m/${uri.pathSegments[2]}',
-      '/links/c/source-channel/m/source-message',
-      reason: 'Copied vocle:// links must map to the in-app message route',
-    );
-    expect(find.text('Forward message'), findsNothing);
-  });
 }

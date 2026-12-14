@@ -114,6 +114,19 @@ void main() {
     expect(a.to.id, 'p:b');
     expect(a.patients.map((p) => p.bed), ['7', '12']);
     expect(a.shift, 'night');
+
+    final spoken = _one(
+      'hand off beds twelve and 4 to Bala, saying stable overnight',
+    ) as HandoffAction;
+    expect(spoken.to.id, 'p:b');
+    expect(spoken.patients.map((patient) => patient.bed), ['12', '4']);
+    expect(spoken.summary, 'Stable overnight');
+    expect(spoken.unclear, isEmpty);
+
+    final timeOnly = _one('handoff at 12:00 to Bala') as HandoffAction;
+    expect(timeOnly.to.id, 'p:b');
+    expect(timeOnly.patients, isEmpty);
+    expect(timeOnly.unclear.single, contains('12:00'));
   });
 
   test('FR-AST-18 handoff only goes to people, not chats', () {

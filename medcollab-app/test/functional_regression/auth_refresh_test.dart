@@ -12,10 +12,11 @@ import 'package:medcollab_app/core/storage/secure_storage_service.dart';
 
 class _AuthAdapter implements HttpClientAdapter {
   _AuthAdapter({this.failRefresh = false, this.repeatUnauthorized = false,
-    this.waitForConcurrentOldRequests = false});
+    this.waitForConcurrentOldRequests = false, this.dropRefresh = false});
 
   final bool failRefresh;
   final bool repeatUnauthorized;
+  final bool dropRefresh;
   final bool waitForConcurrentOldRequests;
   final Completer<void> _oldRequestBarrier = Completer<void>();
   int oldRequests = 0;
@@ -33,6 +34,12 @@ class _AuthAdapter implements HttpClientAdapter {
     if (options.path == ApiEndpoints.refreshToken) {
       refreshRequests++;
       expect(options.data, {'refreshToken': 'synthetic-refresh'});
+      if (dropRefresh) {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.receiveTimeout,
+        );
+      }
       if (failRefresh) {
         return _json(401, {'success': false, 'message': 'Synthetic refresh denied'});
       }
@@ -116,6 +123,33 @@ void main() {
     expect(failedAdapter.refreshRequests, 1);
     expect(await failedStorage.hasSession(), isFalse);
     expect(await failedStorage.getUserId(), isNull);
+
+    final (offlineClient, offlineStorage, offlineAdapter) = await _client(
+      _AuthAdapter(dropRefresh: true),
+    );
+    var offlineExpiredSignals = 0;
+    offlineClient.onSessionExpired = () => offlineExpiredSignals++;
+    await expectLater(
+      offlineClient.get<String>('/protected', parser: (json) => json['value'] as String),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    expect(offlineAdapter.refreshRequests, 1);
+    expect(await offlineStorage.getAccessToken(), 'synthetic-old');
+    expect(await offlineStorage.getRefreshToken(), 'synthetic-refresh');
+    expect(await offlineStorage.getUserId(), 'doctor-synthetic');
+    expect(offlineExpiredSignals, 0);
+
+    final (anonymousClient, anonymousStorage, anonymousAdapter) =
+        await _client(_AuthAdapter());
+    await anonymousStorage.clearSession();
+    anonymousClient.onSessionExpired = () => offlineExpiredSignals++;
+    await expectLater(
+      anonymousClient.get<String>('/protected', parser: (json) => json['value'] as String),
+      throwsA(isA<UnauthorizedException>()),
+    );
+    expect(anonymousAdapter.refreshRequests, 0);
+    expect(offlineExpiredSignals, 0);
+    expect(await anonymousStorage.hasSession(), isFalse);
 
     final (repeatClient, repeatStorage, repeatAdapter) = await _client(
       _AuthAdapter(repeatUnauthorized: true),

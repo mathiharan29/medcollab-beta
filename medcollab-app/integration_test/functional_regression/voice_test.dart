@@ -29,7 +29,9 @@ void main() {
   deviceCase('FR-VCE-14', (tester) async {
     await initializeDevice();
     await deviceStorage.clearAll();
-    final dm = (await fixture())['voiceDmId'] as String;
+    final data = await fixture();
+    final dm = data['voiceDmId'] as String;
+    final dmText = data['voiceDmText'] as String;
     await control('microphone-permission', {'granted': false});
     await launch(tester, session: 'A', entryRoute: AppRoutes.dmPath(dm));
     final opener = find.byKey(const Key('open-needl-voice'));
@@ -87,11 +89,14 @@ void main() {
     expect(counts['messageCount'], (before['messageCount'] as int) + 1);
 
     deps.appRouter.router.pop();
-    await until(
-        tester,
-        () => find.byType(VoiceNoteBubble).evaluate().any(
-            (element) => (element.widget as VoiceNoteBubble).messageId == id),
-        'the same clip is visible on return to the DM');
+    await until(tester, () => find.text(dmText).evaluate().isNotEmpty,
+        'the normal DM displays the loaded text history');
+    expect(
+      find.byWidgetPredicate(
+          (widget) => widget is VoiceNoteBubble && widget.messageId == id),
+      findsNothing,
+      reason: 'Only Needl Voice should display the clip',
+    );
     await tester.tap(opener);
     final clip = find.byKey(Key('needl-voice-clip-$id'));
     await until(tester, () => clip.hitTestable().evaluate().isNotEmpty,
@@ -109,7 +114,7 @@ void main() {
     await until(tester, () => !VoiceNotePlayback.instance.isPlaying,
         'leaving Needl Voice stops the player');
     observations.add(
-        'Captured one native DM clip; recipient history and replay verified.');
+        'Captured one clip, kept it out of the text DM, and replayed it in Needl Voice.');
   });
 }
 

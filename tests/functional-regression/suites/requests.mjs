@@ -37,16 +37,18 @@ const cases = [{
   run: async ({ identity, request, db }) => {
     const a = await identity('A'), d = await identity('D'), e = await identity('E'), f = await identity('F');
     for (const person of [d, e, f]) await request('/api/users/me', { method: 'PUT', token: person.token, body: { notifications: { allowMessageRequestsFromAnyone: true } } });
+    await request('/api/users/me', {
+      method: 'PUT', token: a.token,
+      body: { name: 'Synthetic Alex', displayTitle: 'Dr', institution: 'Fictional Clinic' },
+    });
+    const defaultIntro = "Hi, I'm Dr Synthetic Alex from Fictional Clinic. I'd like to connect on Vocle.";
     const requests = [];
     for (const [person, introMessage] of [[d, ''], [e, 'X'.repeat(280)], [f, 'Synthetic declined intro']]) {
       const created = await request('/api/message-requests', { method: 'POST', token: a.token, body: { toUserId: person.userId, introMessage }, expectedStatus: 201 });
       const stored = created.data.request.introMessage;
-      // Product decision beta 12-13 (#16): a request always carries a note —
-      // an empty one becomes the server's default "Hi, I'm …" note.
-      // Proposed for review in docs/qa/VOCLE_VERIFIER_SPEC.md v1.1.0 §6.
-      if (introMessage) assert.equal(stored, introMessage);
-      else assert.match(stored, /^Hi, I'm .+\. I'd like to connect on Vocle\.$/);
-      requests.push({ person, introMessage: stored, id: created.data.request.id });
+      const expectedIntro = introMessage || defaultIntro;
+      assert.equal(stored, expectedIntro);
+      requests.push({ person, introMessage: expectedIntro, id: created.data.request.id });
     }
     const rejected = await request('/api/message-requests', { method: 'POST', token: a.token, body: { toUserId: f.userId, introMessage: 'Y'.repeat(281) }, expectedStatus: 400 });
     assert.equal(rejected.payload.success, false);
@@ -78,6 +80,9 @@ const cases = [{
       const persisted = await connection.collection('messagerequests').find({ fromUserId: new connection.base.Types.ObjectId(a.userId) }).toArray();
       assert.deepEqual(new Set(persisted.map((item) => item.status)), new Set(['pending', 'accepted', 'declined']));
       assert.equal(persisted.length, 3, 'Overlength intro must not create another record');
+      for (const item of requests) {
+        assert.equal(persisted.find(row => String(row._id) === item.id)?.introMessage, item.introMessage);
+      }
     });
   },
 }, {

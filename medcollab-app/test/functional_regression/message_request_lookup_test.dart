@@ -10,6 +10,7 @@ import 'package:medcollab_app/features/auth/data/models/user_model.dart';
 import 'package:medcollab_app/features/auth/data/repositories/auth_repository.dart';
 import 'package:medcollab_app/features/auth/data/repositories/user_repository.dart';
 import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:medcollab_app/features/auth/presentation/bloc/auth_event.dart';
 import 'package:medcollab_app/features/messages/data/models/message_request_model.dart';
 import 'package:medcollab_app/features/messages/data/models/user_lookup_result.dart';
 import 'package:medcollab_app/features/messages/data/repositories/message_request_repository.dart';
@@ -120,6 +121,10 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
+    auth.add(const AuthUserUpdated(UserModel(
+      id: 'doctor-author', name: 'Synthetic Alex', institution: 'Fictional Clinic',
+    )));
+    await tester.pump();
     final search = find.byType(TextField).first;
     await tester.enterText(search, '9000000001');
     await tester.pump(const Duration(milliseconds: 420));
@@ -136,6 +141,40 @@ void main() {
     expect(find.text('Send request'), findsOneWidget,
         reason: 'A requestable lookup must show an enabled Send request CTA');
     expect(requests.sendCalls, 0);
+    final note = find.byKey(const Key('request-note'));
+    final submitRequest = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Send request'),
+    );
+    Future<void> openRequestDialog() async {
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      final prefill = tester.widget<TextField>(note).controller!.text;
+      expect(prefill, startsWith("Hi Doctor Peer, I'm Synthetic Alex"));
+      expect(prefill, contains('Fictional Clinic'));
+    }
+
+    await openRequestDialog();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(requests.sendCalls, 0);
+
+    await openRequestDialog();
+    await tester.enterText(note, '  Synthetic custom request  ');
+    await tester.tap(submitRequest);
+    await tester.pumpAndSettle();
+    expect(requests.intros, ['Synthetic custom request']);
+    expect(find.text('Synthetic request failed'), findsOneWidget);
+
+    await openRequestDialog();
+    await tester.enterText(note, '');
+    await tester.tap(submitRequest);
+    await tester.pumpAndSettle();
+    expect(requests.intros, ['Synthetic custom request', null]);
+    expect(requests.recipients, [_peer.id, _peer.id]);
+    ScaffoldMessenger.of(tester.element(search)).clearSnackBars();
+    await tester.pumpAndSettle();
+
     lookups.phase = 'sent';
     await tester.enterText(search, '9000000002');
     await tester.pump(const Duration(milliseconds: 420));

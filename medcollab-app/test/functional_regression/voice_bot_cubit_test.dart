@@ -224,6 +224,7 @@ void main() {
     ));
     await c.handleText('tell Bala the check is complete');
     await tester.pumpAndSettle();
+    final proposal = c.state.proposals.single;
     final send = find.byKey(const Key('voicebot-confirm'));
     await tester.ensureVisible(send);
     await tester.tap(send);
@@ -231,10 +232,13 @@ void main() {
     expect(c.state.phase, VoiceBotPhase.working);
     expect(exec.done, hasLength(1));
     await tester.tap(send, warnIfMissed: false);
+    await c.confirm(proposal);
     await tester.pump();
     pending.complete('Sent to Bala.');
     await tester.pumpAndSettle();
     expect(c.state.phase, VoiceBotPhase.done);
+    expect(c.state.proposals, isEmpty);
+    await c.confirm(proposal);
     expect(exec.done, hasLength(1),
         reason: 'One proposal can produce only one write');
   });

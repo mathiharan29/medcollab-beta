@@ -389,6 +389,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining("didn't catch that"), findsOneWidget);
     expect(_confirm, findsNothing);
+
+    await bot.startListening();
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(bot.state.phase, VoiceBotPhase.error);
+    speech.events.add(const SpeechFinal('Open Asha chat'));
+    await tester.pumpAndSettle();
+    expect(bot.state.phase, VoiceBotPhase.error);
+    expect(bot.state.proposals, isEmpty);
+    expect(channels.lookups, isEmpty);
+    expect(handoffs.drafts, isEmpty);
     await bot.startListening();
     await bot.stopListening();
     expect(speech.stopped, isTrue);

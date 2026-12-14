@@ -18,11 +18,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _PushApiAdapter implements HttpClientAdapter {
   final paths = <String>[];
+  final requests = <RequestOptions>[];
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     paths.add(options.path);
+    requests.add(options);
     final isMissing = options.path.contains('handoff-missing');
     final body = options.path.endsWith('/users/me')
         ? {'success': true, 'data': {'user': {
@@ -107,6 +109,24 @@ void main() {
     expect(find.text('Resource not found'), findsOneWidget);
     expect(router.state.uri.path, AppRoutes.handoffs);
     expect(router.routeInformationProvider.value.uri.path, AppRoutes.handoffs);
+    const voiceClip = PushPayload(
+      type: 'new_message', channelId: 'voice-note-dm', voiceMode: true,
+    );
+    PushNotificationRouter.open(voiceClip);
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(router.state.uri.path, AppRoutes.needlVoicePath('voice-note-dm'));
+    await tester.pumpAndSettle();
+    final voiceRequests = adapter.requests.where(
+      (request) => request.path == '/api/channels/voice-note-dm/messages',
+    );
+    expect(voiceRequests, isNotEmpty);
+    expect(voiceRequests.every((request) => request.queryParameters['mode'] == 'voice'), isTrue);
+
+    const missedCall = PushPayload(type: 'missed_call', channelId: 'missed-call-dm');
+    PushNotificationRouter.open(missedCall);
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(router.state.uri.path, AppRoutes.dmPath('missed-call-dm'));
+
     // Cancel socket connect/recover timers before the binding invariant check.
     await deps.socketClient.disconnect();
     await tester.pump(const Duration(milliseconds: 600));

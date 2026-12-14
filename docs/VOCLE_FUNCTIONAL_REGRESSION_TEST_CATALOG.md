@@ -70,9 +70,9 @@ All rows below: coverage **EXISTING**, tier **B**, priority **P0**, feasible usi
 | message-requests-01 | Enable D requests; lookup, create/repeat A→D, read both directions/count; same request ID and recipient notification. Historical FAIL. |
 | message-requests-02 | D accepts preceding request; assert accepted, DM listed for both, peer=A, sender acceptance notification names channel. Historical FAIL. |
 | message-requests-03 | Create separate A→E eligible request; E declines; count decreases and repeated terminal action rejects. |
-| direct-and-group-conversations-01 | Reopen accepted A/D DM from both sides; IDs identical. Historical BLOCKED by accept. |
-| direct-and-group-conversations-02 | Send in accepted DM; recipient reads sender and lists peer/lastMessage. Historical BLOCKED. |
-| direct-and-group-conversations-03 | Mark peer message read twice; one readBy; disable receipts and mark another; no new receipt. Historical BLOCKED. |
+| direct-and-group-conversations-01 | Reopen the accepted A/D DM from both sides and assert identical IDs. |
+| direct-and-group-conversations-02 | Send in the accepted DM and verify the recipient sees the sender, peer and last-message preview. |
+| direct-and-group-conversations-03 | Mark a peer message read twice and verify one readBy entry. Disable read receipts, mark another message and verify no new receipt. |
 | direct-and-group-conversations-04 | Open self notes and send; create/reopen group with exact members; rename and assert membership/name. |
 | direct-and-group-conversations-05 | Expand a source DM to two Needls with none/all; verify added membership, the member-added activity line, zero/copied source history and unchanged source. |
 
@@ -155,10 +155,10 @@ U/S2; admin role may be model-seeded because no promotion endpoint. Sources B/fe
 |---|---|---|---|---|
 | FR-SPC-01 | Create name 2/100/101, description 300/301, invalid type; read valid detail | Valid values/defaults persisted; invalid creates leave no partial space/channels | B/P1 | NEW |
 | FR-SPC-02 | Preview/join lowercase invite; rotate; repeat preview for member | Case normalization works; alreadyMember true after join; new code usable | B/P1 | partial: spaces-and-invitations-02,-04 |
-| FR-SPC-03 | Set requireApproval; B joins twice; inspect requests and UI response | One pending request, no membership; UI must not assume channels/join success; approval completion unsupported | B/P1 | Q14 |
+| FR-SPC-03 | Require approval, request the same join twice, then approve it as admin | One pending request and no membership before approval. The admin can list and approve it. Approval clears the request and grants access to the default channels. | B/P1 | Q14 |
 | FR-SPC-04 | Owner/admin update settings; member tries rename/remove/add; admin adds opted-in doctor | Privileges enforced; privacy blocks unsolicited adds by strangers; successful add persists once, exposes history, adds activity and alerts the doctor | B/P1 | NEW |
 | FR-SPC-05 | Set availability for members in distinct priority ranks; GET members | on_call before in_ot/on_rounds/in_icu before available before DND before off_duty; ties not specified | B/P2 | NEW |
-| FR-SPC-06 | B leaves/removal while online; reload spaces/search, sync rooms, reconnect | Lists no longer include S; room membership after sync reflects current DB; immediate eviction guarantee needs decision | B/P0 | Q10 |
+| FR-SPC-06 | B leaves/removal while online; reload spaces/search, sync rooms, reconnect | Leave and removal immediately revoke space room access. Lists, search and subsequent room sync reflect the current membership. | B/P0 | Q10 |
 
 ### 5. Channels
 
@@ -180,9 +180,9 @@ U; D opt-in, E opt-out; fresh pair per terminal transition. Sources B/features/m
 |---|---|---|---|---|
 | FR-REQ-01 | A requests D with default settings; D requests A before accepting; read both views | Same pending ID, incoming action accept_incoming; one record/count; relationship reports correct direction; pending requests do not open DMs | B/P0 | partial: message-requests-01 |
 | FR-REQ-02 | Try self, missing target, already accepted peer and blocked pair | Specific rejection; block denies relationship request eligibility; no pending request/count/notification increase | B/P1 | NEW |
-| FR-REQ-03 | Intro lengths 0/280/281; list sent/received/all, pending/accepted/declined | Route validation limit enforced; exact intro and peer serialization; filter results/count independent of outgoing | B/P1 | NEW |
+| FR-REQ-03 | Intro lengths 0/280/281; list sent/received/all, pending/accepted/declined | An empty intro receives the exact sender-profile fallback, custom text up to 280 characters is preserved, and 281 is rejected. Persisted and listed intros, peers, directions and status filters agree. Pending counts exclude outgoing requests. | B/P1 | NEW |
 | FR-REQ-04 | Recipient accepts/declines; repeat accept and opposite terminal action | Only first valid transition; persisted terminal state and count remain stable | B/P0 | partial: message-requests-02,-03 |
-| FR-REQ-05 | Interrupt accept after request state write via DB fault; reload request and DM; retry | Record partial accepted-without-DM possibility; desired recovery/atomicity must be agreed, never count initial 2xx alone | B/P0 | Q7 |
+| FR-REQ-05 | Interrupt accept after request state write via DB fault; reload request and DM; retry | An interrupted accept can leave a request accepted without a DM. Retrying restores exactly one DM visible to both participants. | B/P0 | Q7 |
 | FR-REQ-06 | Flutter lookup yields sent/received/accepted states; tap supported CTA; inject request error | Correct send/wait/accept/open state; errors preserve retry UI; acceptance navigates returned channel | F/P1 | NEW |
 
 ### 7. Direct/group conversations
@@ -199,7 +199,7 @@ C plus F–K users eligible via shared S. Sources B/features/channels/channel.co
 | FR-DM-06 | Expand all with 501 roots plus legacy soft-deleted record; inspect destination IDs/preview | Copy all records to new IDs, including legacy placeholder; preview points to newly appended activity | B/P1 | Q2 |
 | FR-DM-07 | Expand with root+thread+quote; open copied thread and quote target | Source graph unchanged; destination thread and quote IDs remapped; append one member-added activity line | B/P0 | Q2 |
 | FR-DM-08 | Expand to membership already existing; repeat and compare counts | Existing destination reused without reimporting history or duplicating the activity line; source records retained | B/P1 | NEW |
-| FR-DM-09 | Concurrent pair/group reopen requests; inspect exact-membership records | Pair intent one conversation; group concurrency guarantee unresolved; classify target-specific failure without copying fork fix | B/P0 | Q7 |
+| FR-DM-09 | Concurrent pair/group reopen requests; inspect exact-membership records | Concurrent attempts return one conversation for each exact pair or group membership. | B/P0 | Q7 |
 
 ### 8. Root messaging
 
@@ -214,7 +214,7 @@ C; sources B/features/messages/message.controller.js/model/routes; B/middleware/
 | FR-MSG-05 | Edit/delete newest message; delete for self and clear chat; reload preview, quote, search, timeline and thread for both viewers | Edit preserves the quote snapshot; permanent delete updates it and the channel preview. Personal actions only change the caller's visible history, previews and search; new messages still arrive | B/P0 | Q1 |
 | FR-MSG-06 | Delete older messages as sender and space admin; exercise legacy DELETE, deny other sender and observe personal-room events | Permanent deletion removes rows, replies, related alerts and pins; unrelated messages and pins remain; clients receive correlated events | B/P1 | partial: messaging-and-needl-05 |
 | FR-MSG-07 | Send urgent in general and normal in emergency; reload message/notification | General preserves urgent; emergency overrides to emergency; notification priority follows | B/P0 | partial: messaging-and-needl-07 |
-| FR-MSG-08 | Commit send then drop response at proxy; reopen chat before manual resend | Fetch reveals committed record; automatic exactly-once resend not assumed; product decision on duplicate prevention | B/P0 | Q7 |
+| FR-MSG-08 | Observe an unkeyed send after a lost response, then race and replay a keyed send | Reopening finds the single unkeyed commit. Keyed retries return one message ID and one stored row, update the preview and deliver one personal-room event and push. Reusing the key with another sender or chat creates independent rows. | B/P0 | Q7 |
 
 ### 9. Threads/Needl
 
@@ -251,14 +251,14 @@ H; sources B/features/handoffs/handoff.controller.js/model/routes; F/features/ha
 | FR-HOF-02 | Missing bed/alias, bed 20/21, alias 100/101, notes 2000/2001, summary 2000/2001, invalid status/date/shift | Valid schema boundaries save; invalid reject without replacing previous draft | B/P1 | NEW |
 | FR-HOF-03 | Submit same populated draft concurrently twice, then acknowledge concurrently twice | One successful transition each, timestamps set once; exactly one transition notification/event by resource after quiescence | B/P0 | partial: handoffs-03,-04 |
 | FR-HOF-04 | Check invalid draft transitions and recipient edits; creator edits an acknowledged handoff then withdraws it | Edit is audited, preserves patients, triggers re-acknowledgement and sends an alert; withdrawal retains audit data, hides views and alerts without an open link | B/P0 | partial: handoffs-02,-03 |
-| FR-HOF-05 | Read draft through received status filter/detail/space/search as B/member/admin | Record cross-view difference; Q3 decides accepted audience before gate | B/P0 | Q3 |
+| FR-HOF-05 | Read draft through received status filter/detail/space/search as B/member/admin | Only the author can retrieve a draft. The recipient, another member and an admin who is not the author cannot discover or read it through list, detail, history or search. | B/P0 | Q3 |
 | FR-HOF-06 | List sent/received/all by status, S/S2 and date with records at day boundaries | Correct participant/date filters; populated users; draft visibility handled under Q3 | B/P1 | NEW |
-| FR-HOF-07 | Page space history with out-of-order IDs vs shiftDate; limit=2 | Intended no missing/repeated items needs cursor/sort decision; save ordered IDs to demonstrate gap | B/P1 | Q4 |
+| FR-HOF-07 | Page space history with out-of-order IDs vs shiftDate; limit=2 | Pages follow shift date and ID order, with every fixture ID returned exactly once. | B/P1 | Q4 |
 | FR-HOF-08 | Add each note kind after submit, empty/1000/1001 text; reread | Valid trimmed text/author/kind/time append, blank/oversize rejected; handoff patient/status unchanged | B/P1 | partial: handoffs-05 |
 | FR-HOF-09 | Reassign acknowledged B→C then C→B; inspect histories/inboxes/events | Two ordered history entries, new assignee/submitted, ack reset, patients retained, correct new notification | B/P0 | partial: handoffs-05 |
 | FR-HOF-10 | Reassign same assignee, nonmember, and draft; note at route limit | Rejected invalid transition, history/ack unchanged; supported note limit follows route and model | B/P1 | NEW |
 | FR-HOF-11 | Flutter draft save succeeds then submit fails; retry submit | Existing draft ID reused; input retained, no duplicate draft; submit only after save success | F/P0 | NEW |
-| FR-HOF-12 | Render yesterday/today/tomorrow submitted and acknowledged handoffs around local midnight | Client lifecycle label changes per model, backend status unchanged; timezone/wording Q12 | F/P1 | Q12 |
+| FR-HOF-12 | Render yesterday/today/tomorrow submitted and acknowledged handoffs around local midnight | Lifecycle labels follow the phone's local day boundary and the backend status stays unchanged. | F/P1 | Q12 |
 | FR-HOF-13 | Patient editor adds/removes tasks and attachment, flags patient, cancel then save | Cancel leaves form unchanged; save updates selected patient only; validation shown before submit | F/P1 | NEW |
 
 ### 12. Media
@@ -268,12 +268,12 @@ M+C/H as needed; sources B/features/media/media.routes.js/controller; B/constant
 | ID | Title and actions | Expected result | Tier/priority | Coverage / question |
 |---|---|---|---|---|
 | FR-MED-01 | Upload missing file, supported PNG/PDF/MP4, unsupported TXT/DOC, 25MiB/25MiB+1 file | Missing/unsupported/oversize reject; supported bytes/metadata retained; exact limit from MEDIA.MAX_FILE_SIZE_BYTES | B/P1 | partial: media-01,-02 |
-| FR-MED-02 | Upload octet-stream named .pdf/.mp4 then inspect returned metadata/open | Extension fallback accepted by filter; MIME-derived format mismatch characterized; Q5 decides normalized type contract | B/P1 | Q5 |
+| FR-MED-02 | Upload octet-stream named .pdf/.mp4 then inspect returned metadata/open | With generic MIME, the filename extension selects PDF or video. Local metadata remains consistent and downloaded bytes match the uploaded bytes. | B/P1 | Q5 |
 | FR-MED-03 | Upload local PNG, send and independently fetch it, then delete for everyone | Stored message refers to downloadable local bytes; permanent deletion makes the attached file unavailable | B/P0 | Q5 |
 | FR-MED-04 | Upload and send video and synthetic audio; try invalid audio metadata | Video and voice note persist; receiver can fetch voice bytes and metadata; missing file, invalid duration or waveform are rejected | B/P1 | Q5 |
 | FR-MED-05 | Fake provider image/PDF/video upload responses and failure; inspect requests/output | image/raw/video resource type, folders, filename/size, thumbnail/delivery mapping; provider error returns upload failure, no message created | B/P1 | NEW |
-| FR-MED-06 | Upload avatar A, save profile URL, replace B; delete A and reload profile | Profile points to B; old-file lifecycle and dangling references Q6; no invented automatic deletion | B/P1 | Q6 |
-| FR-MED-07 | Delete referenced file and handoff-context/video file; reopen consuming view | Local bytes removed when supported; references not auto-cleared; Q6 defines retention/error UX and missing video destroy support | B/P1 | Q6 |
+| FR-MED-06 | Upload and save avatar A, replace it with B, then reload the profile | The profile points to B, B's exact bytes remain downloadable, and A becomes unavailable automatically. | B/P1 | Q6 |
+| FR-MED-07 | Delete referenced file and handoff-context/video file; reopen consuming view | Deleted image, video and handoff files become unavailable. Handoff attachment entries lose their URLs and return the matching deleted labels. | B/P1 | Q6 |
 | FR-MED-08 | Device pick/cancel image/PDF/video, deny permission then allow; open file via OS | Cancel sends nothing; denial recoverable; supported selected file preview and external opener work; unsupported formats clearly fail | D/P1 | NEW; Q5 only for unsupported pipeline |
 
 ### 13. Notification inbox
@@ -297,7 +297,7 @@ N; fake messaging transport only. Sources B/features/users/user.model.js/addFcmT
 |---|---|---|---|---|
 | FR-PUSH-01 | Register t1–t6, re-register t3, logout t3 | Most recent five unique tokens retained; t3 moved to front then removed; other device tokens stay | B/P1 | partial: authentication-and-profiles-07 |
 | FR-PUSH-02 | Disable each mapped preference; emit matching notification with fake push capture | Inbox/socket still persist; disabled type sends no push; enabled control does send | B/P1 | NEW |
-| FR-PUSH-03 | Controlled time at start/end for same-day/overnight/equal quiet hours, emergency preference on/off | start inclusive/end exclusive, equal disabled; current emergency bypass only after preference check; timezone Q9 | B/P1 | Q9 |
+| FR-PUSH-03 | Controlled time at start/end for same-day/overnight/equal quiet hours, emergency preference on/off | Quiet hours use server time with inclusive start and exclusive end. Equal times disable quiet hours. Emergency delivery bypasses the quiet-hour window after the preference check. | B/P1 | Q9 |
 | FR-PUSH-04 | Fake stale-token error for t1, temporary error t2, success t3 | t1 eventually removed; t2/t3 retained; persisted inbox unaffected; string metadata and routing fields correct | B/P1 | NEW |
 | FR-PUSH-05 | Device injected background notification for same channel twice and other channel; tap/reply | Correct channel grouping, navigation and local reply dispatch; successful reply stored once in local backend; no real FCM proof | D/P0 | NEW |
 | FR-PUSH-06 | Device deny notifications then grant; token refresh and logout/relogin | App remains usable; refreshed token registration and logout removal verified locally; no platform delivery guarantee | D/P1 | NEW |
@@ -310,7 +310,7 @@ C/N; sources B/socket/index.js, spaceRooms.js, handlers; F/core/socket/socket_cl
 |---|---|---|---|---|
 | FR-RT-01 | Connect two devices as A, disconnect first, then last; observe B and DB | First disconnect leaves online; last emits offline and lastSeenAt persists | B/P0 | partial: realtime-and-availability-03 |
 | FR-RT-02 | A joins new S while connected; sync/reconnect; receive space event | New space room included, sync acknowledgement count correct; presence snapshot IDs unique | B/P1 | partial: realtime-and-availability-01,-03 |
-| FR-RT-03 | Update availability via REST then socket with note/until; read me and peer payload | Persistence matches; socket note/until broadcast discrepancy Q8 must resolve | B/P1 | Q8 |
+| FR-RT-03 | Update availability via REST then socket with note/until; read me and peer payload | REST and socket availability updates persist and the peer receives matching status, note and until fields. | B/P1 | Q8 |
 | FR-RT-04 | Two clients type/stop; duplicate events; leave/dispose Flutter chat; advance clock | Correct peer/channel typing state; no self indicator; timeout clears stale typing; disposed listeners do not update closed state | F/P1 | partial: realtime-and-availability-02 |
 | FR-RT-05 | Disconnect B; A sends/edits; reconnect/rejoin and fetch | HTTP recovers persisted state for fresh connection; limited Socket.IO recovery is tested separately; Flutter duplicate events do not duplicate messages | F/P0 | partial: realtime-and-availability-01 |
 | FR-RT-06 | Expire stored access token, resume and reconnect; refresh success then failure | Valid refresh reconnects with new token; failure yields session recovery UI without endless connection loop | F/P0 | NEW |
@@ -324,7 +324,7 @@ C/H with unique markers and fixed timestamps; sources B/features/search/search.c
 |---|---|---|---|---|
 | FR-SRCH-01 | Query each type and all, mixed case/whitespace/literal punctuation, q length 1/2 | Correct populated arrays only, query trimmed; q<2 rejected; literal matching | B/P1 | partial: search-02 |
 | FR-SRCH-02 | 51 matching messages/attachments; limit=1/50; archive one channel | Max 50 per category, newest first where sorted; archived results omitted | B/P1 | NEW |
-| FR-SRCH-03 | Search alias/ward/bed/diagnosis/notes vs summary in handoff | Patient-specific title assembled when matched; otherwise summary; detail navigation visibility Q3 tracked separately | B/P1 | partial: search-02 |
+| FR-SRCH-03 | Search alias/ward/bed/diagnosis/notes vs summary in handoff | The author sees a patient-specific title for a patient match and the summary for a summary match. The selected handoff opens by its exact ID. Draft privacy under Q3 is covered by FR-HOF-05. | B/P1 | partial: search-02 |
 | FR-SRCH-04 | Flutter type query A then B; return B response before A; empty/error then retry | Latest visible query owns results, no stale overwrite; error state recoverable; correct result route selected | F/P1 | NEW |
 
 ### 17. Support/developer tools
@@ -345,7 +345,7 @@ F0/D0; sources F/features/auth/presentation/bloc/auth_bloc.dart; F/core/router/a
 | ID | Title and actions | Expected result | Tier/priority | Coverage / question |
 |---|---|---|---|---|
 | FR-NAV-01 | Launch no session, valid incomplete session, valid onboarded session | Login/profile setup/home respectively, no transient wrong destination; stored identity loaded | F/P0 | partial: widget_test.dart splash only |
-| FR-NAV-02 | HTTP 401 refresh success, failure, repeated 401 and concurrent requests | Success retries request with new token; failure clears session; bounded retry desired, recursion/concurrency behavior recorded for clarification | F/P0 | Q7 |
+| FR-NAV-02 | HTTP 401 refresh success, failure, repeated 401 and concurrent requests | Concurrent expired requests share renewal and retry with the new token. Denied renewal clears the session and signals expiry. A timeout keeps the session, and an anonymous 401 starts no renewal. | F/P0 | Q7 |
 | FR-NAV-03 | Open a chat from Messages and press system Back twice | First Back returns one level to Messages; second Back returns to Home (beta 11-14 issue 3) | F/P1 | NEW |
 | FR-NAV-04 | Device background, offline, foreground, restore network | Resume invokes connection restoration; current chat can refetch; input survives supported draft storage | D/P0 | NEW |
 | FR-NAV-05 | Device force-stop/relaunch with session then logout and relaunch | Secure session restoration routes correctly; logout removes local session even if API logout errors | D/P0 | NEW |
@@ -389,8 +389,8 @@ F0/D0+C; sources F/features/messages/presentation/widgets/forward_message_sheet.
 
 | ID | Title and actions | Expected result | Tier/priority | Coverage / question |
 |---|---|---|---|---|
-| FR-LINK-01 | Forward text and media to chosen existing chat; fake failure then retry | Forward is a server-side copy of the source (text/photo/file) tagged "Forwarded from" — no pasted link or storage URL (beta 11-26); retry reuses one key so one destination message is stored; failure retains sheet | F/P1 | NEW |
-| FR-LINK-02 | Copy source link, attempt router resolution | Copied vocle://c/<id>/m/<id> string exact; opening target currently incomplete, Q13 required | F/P2 | Q13 |
+| FR-LINK-01 | Forward text and media to chosen existing chat; fake failure then retry | The widget submits exact source and destination IDs for the server copy, uses one idempotency key across retry, keeps the sheet after failure and closes it on success. No request pastes a link or storage URL as message text. Backend copy behavior is covered by the v36 API verifier. | F/P1 | NEW |
+| FR-LINK-02 | Copy the exact message link, open it while signed out, then authenticate and open it again | The real router goes to sign-in first, resumes the copied link with the exact channel and message IDs, and opens the same target when already signed in. | F/P2 | Q13 |
 | FR-LINK-03 | Push channel/DM/handoff/missing target; rapid taps; logged-out then login | Latest debounced route wins; auth queues intended destination; missing target falls back to notification/handoff list | F/P0 | NEW |
 | FR-LINK-04 | Device scan invite QR/raw code/link, deny camera, cancel; preview then join | Supported code extracted, no accidental join on cancel, permission recovery; join reflects actual member/pending response | D/P1 | partial: phone_utils_test.dart parsing; Q14 pending UI |
 
@@ -430,7 +430,7 @@ U+C+H through public APIs for B; D0 uses actual UI and local backend. Dependenci
 | FR-JRN-01 | Register A/B, onboard, A creates S, B joins, exchange text, A submits H, B acknowledges, relogin and reload | Stable identities/membership/messages/handoff status and notifications across sessions; no invented handoff system message | B/P0 | NEW integrated journey |
 | FR-JRN-02 | Lookup opted-in D, send request, D accepts, exchange DM, mark read, reopen from both users | Consent changes ability to message, one DM ID, exact messages/receipt and notification route | B/P0 | partial: request/DM sanity chain |
 | FR-JRN-03 | Submit H to B; B cant_cover note; reassign C; C acknowledges; A refreshes inbox/history | Responsibility moves without losing patients/tasks; history/notes/ack reset/new ack and alerts consistent | B/P0 | partial: handoffs-05 |
-| FR-JRN-04 | B leaves S, reloads spaces/search/Needl and syncs socket; rejoins current invite | Supported lists recover membership; no stale active rooms after sync; immediate transition semantics Q10 | B/P0 | Q10 |
+| FR-JRN-04 | B leaves S, reloads spaces/search/Needl and syncs socket; rejoins current invite | Leaving immediately revokes realtime access and removes membership-scoped lists and search results. Rejoining restores the expected visibility and room membership. | B/P0 | Q10 |
 | FR-JRN-05 | Device compose draft, background/offline, resume, send when online, receive peer reply, logout/relogin | Draft and committed content survive their supported storage scope; exactly one displayed committed message after refetch | D/P0 | NEW |
 | FR-JRN-06 | Device receive injected handoff notification cold-start; login if needed; open, acknowledge, inspect sender | Right handoff/assignee displayed; one acknowledgement; sender sees local backend update; no real provider proof | D/P0 | NEW |
 
@@ -539,7 +539,7 @@ Sources: NeedlVoiceCubit, NeedlVoiceView, VoiceRecorderController, VoiceNotePlay
 | FR-VCE-11 | Pause and resume a clip with another clip queued | The paused position stays intact and the next clip waits for completion. | F/P1 | NEW |
 | FR-VCE-12 | Receive a live clip and transcript before old history returns | The initial history and the live clip coexist, with the live transcript preserved. | F/P0 | NEW |
 | FR-VCE-13 | Leave the voice view while recording | Playback stops at recording start, closing the cubit clears the signal, and later socket clips cannot play or send. | F/P1 | NEW |
-| FR-VCE-14 | Open Needl Voice from the DM header, deny microphone permission, slide to discard, then hold and send | Denied/discarded capture makes no upload or message. The one granted clip reaches the recipient's voice history (not the text chat) and replays on the native player (beta 11-26: entered from the chat, stored separately). | D/P0 | NEW |
+| FR-VCE-14 | Open Needl Voice from the DM header, deny microphone permission, slide to discard, then hold and send | Denied and discarded capture make no upload or message. One granted clip appears in the recipient's voice history, stays outside loaded text history for both doctors, plays in Needl Voice and stops when leaving. | D/P0 | NEW |
 | FR-VCE-15 | Receive another clip while voice playback is paused | The paused clip and its position stay active while the new clip waits. | F/P0 | NEW |
 | FR-VCE-16 | Fail an audio load with another incoming clip queued | The failed clip remains visible and the next clip loads and plays. | F/P0 | NEW |
 
@@ -591,7 +591,7 @@ Sources: VoiceBotCubit, VoiceCommandParser, AppVoiceActionExecutor and assistant
 | FR-AST-22 | Fail a configured provider call and recover with a local command | The bot discards the failed proposal, shows a hint, and offers a reviewable handoff only after a new supported command. | F/P0 | NEW |
 | FR-AST-23 | Confirm actions for an unconsented DM, a consented DM and a Needl | The executor cannot send to the denied DM and uses the exact expected DM and Needl identifiers after confirmation. | F/P0 | NEW |
 | FR-AST-24 | Confirm a voice handoff with and without a shared group | No draft without a shared group. After confirmation with a group exactly one draft opens for review with the specified beds. | F/P0 | NEW |
-| FR-AST-25 | Tap confirm again while a bot message write is pending | One confirmed proposal runs at most one write. | F/P0 | NEW |
+| FR-AST-25 | Tap confirm again while a bot message write is pending | One confirmed proposal runs at most one write. A second confirmation while pending and reusing a removed proposal after completion both make no extra executor call. | F/P0 | NEW |
 | FR-AST-26 | Inject final chat commands with varied wording, casing and recognition-like name variants | Confirmed person, Needl and space-channel commands navigate to the exact route IDs. | F/P0 | NEW |
 | FR-AST-27 | Inject unknown and ambiguous chat names, cancel one proposal and confirm another | Unknown names offer no choices. Explicit selection and approval open only the selected namesake. | F/P0 | NEW |
 | FR-AST-28 | Inject incomplete commands, cancel an active session, then observe timeout and duplicate finals | No premature action. Recovery opens one DM for the first final after stopping. | F/P0 | NEW |

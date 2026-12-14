@@ -33,3 +33,7 @@ The catalog frozen at 187 cases keeps its original ID order. The approved produc
 The previous digest was `69275f594fb0861fbf699e34bf483ba4abf981026585b3ff633f04b4a55ffc74`.
 The new digest is `66cc84c953226358826983599b9ff1778aadcd7ba3001aa9a565c185ee8bf81a`.
 Both are SHA-256 of the UTF-8 JSON.stringify of the first 187 rows. No other field or ID changed in the pinned range.
+
+## Existing-case reconciliation
+
+The prior reviewed snapshot is commit 29fa679359dd3c3f5409175c9976269d5329812a. Repository history retains the exact earlier text, including the original accepted-DM BLOCKED notes. The update reconciles those three notes with current executable assertions. It also aligns SPC-03/06, REQ-03/05, DM-09, MSG-08, HOF-05/07/12, MED-02/06/07, PUSH-03, RT-03, SRCH-03, NAV-02, LINK-01/02 and JRN-04 with the resolved decisions and tested behavior. The before and after values are in the paired catalog diff. The 187 IDs and their order are unchanged. The reviewed digest moves from 66cc84c953226358826983599b9ff1778aadcd7ba3001aa9a565c185ee8bf81a to 16cb436aa3ac4c725bdbfa08c6e8a06ec9944a93514c3ea7a704b53c3d5928c6.
