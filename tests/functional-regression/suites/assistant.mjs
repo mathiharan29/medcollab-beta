@@ -55,18 +55,27 @@ await runModule('assistant', [{
     }));
     const replies = [];
     let status = 429;
+    let stopReason = 'tool_use';
     const blocks = [
       { type: 'tool_use', id: 'tool_1', name: 'send_message', input: { to: `p:${peer.userId}`, text: '  Synthetic confirmed only  ' } },
       { type: 'tool_use', id: 'tool_2', name: 'send_message', input: { to: 'p:unlisted', text: 'must not leave the directory' } },
       { type: 'tool_use', id: 'tool_3', name: 'delete_everything', input: {} },
     ];
     const provider = createServer((req, res) => {
-      replies.push({ path: req.url, status });
-      req.resume();
-      res.writeHead(status, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(status === 200
-        ? { type: 'message', stop_reason: 'tool_use', content: blocks }
-        : { type: 'error', error: { type: 'synthetic_error', message: 'Synthetic provider unavailable' } }));
+      const chunks = [];
+      req.on('data', chunk => chunks.push(chunk));
+      req.on('end', () => {
+        try {
+          replies.push({ path: req.url, status, body: JSON.parse(Buffer.concat(chunks).toString('utf8')), headers: req.headers });
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(status === 200
+            ? { type: 'message', stop_reason: stopReason, content: stopReason === 'refusal' ? [] : blocks }
+            : { type: 'error', error: { type: 'synthetic_error', message: 'Synthetic provider unavailable' } }));
+        } catch {
+          res.writeHead(400, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ type: 'error', error: { type: 'synthetic_error', message: 'Expected JSON body' } }));
+        }
+      });
     });
     await new Promise((ready, reject) => provider.once('error', reject).listen(0, '127.0.0.1', ready));
     try {
@@ -75,7 +84,17 @@ await runModule('assistant', [{
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${provider.address().port}`,
       });
       const interpret = '/api/assistant/interpret';
-      const body = { text: 'Synthetic command for provider' };
+      const turn = number => ({ role: number % 2 ? 'user' : 'assistant', text: `Synthetic turn ${number}` });
+      const body = {
+        text: 'Synthetic command for provider',
+        history: [
+          ...Array.from({ length: 9 }, (_, index) => turn(index)),
+          { role: 'system', text: 'Synthetic invalid role' },
+          { role: 'user', text: '   ' },
+          { role: 'assistant', text: ` ${'H'.repeat(600)}truncated ` },
+        ],
+        context: { screen: 'M'.repeat(43), chat: 'C'.repeat(123), chatId: 'c:invalid' },
+      };
       const call = expectedStatus => request(interpret, { method: 'POST', token: doctor.token, body, expectedStatus });
       const before = await snapshot();
       await request(interpret, { method: 'POST', body, expectedStatus: 401 });
@@ -91,6 +110,33 @@ await runModule('assistant', [{
       ]);
       assert.deepEqual(new Set(replies.map(reply => reply.status)), new Set([429, 500, 200]));
       assert.ok(replies.every(reply => reply.path.startsWith('/v1/messages')));
+      const requestBody = replies.find(reply => reply.status === 200).body;
+      assert.equal(requestBody.model, 'claude-haiku-5-5');
+      assert.equal(requestBody.fallbacks, undefined);
+      assert.match(requestBody.system[0].text, /Hinglish, Tanglish/);
+      const content = requestBody.messages[0].content;
+      const contextLine = content.split('\n').find(line => line.startsWith('Current screen: '));
+      assert.deepEqual(JSON.parse(contextLine.slice('Current screen: '.length)), {
+        screen: 'M'.repeat(40), chat: 'C'.repeat(120), chatId: null,
+      });
+      const prior = content.split('Conversation so far:\n')[1].split('\n\n')[0].split('\n');
+      const expected = Array.from({ length: 7 }, (_, index) => turn(index + 2))
+        .map(item => `${item.role === 'user' ? 'Doctor' : 'Assistant'}: ${item.text}`);
+      assert.deepEqual(prior, [...expected, `Assistant: ${'H'.repeat(600)}`]);
+
+      await restartBackend({
+        ANTHROPIC_API_KEY: 'synthetic-loopback-only',
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${provider.address().port}`,
+        ASSISTANT_MODEL: 'claude-sonnet-5-5',
+      });
+      stopReason = 'refusal';
+      const refused = (await call(200)).data;
+      assert.deepEqual(refused.actions, [{
+        type: 'ask_clarification', question: "Sorry, I can't help with that request.",
+      }]);
+      assert.equal(replies.at(-1).body.model, 'claude-sonnet-5-5');
+      assert.equal(replies.at(-1).body.fallbacks, 'default');
+      assert.match(replies.at(-1).headers['anthropic-beta'], /server-side-fallback-2026-07-01/);
       assert.deepEqual(await snapshot(), before, 'Provider proposals and errors must leave all write targets unchanged');
     } finally {
       provider.closeAllConnections();

@@ -1,5 +1,6 @@
 // Issue 14 (beta 11-14): built-in voice command parser (private, on-device).
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medcollab_app/features/voice_bot/domain/voice_help.dart';
 import 'package:medcollab_app/features/voice_bot/domain/voice_actions.dart';
 import 'package:medcollab_app/features/voice_bot/domain/voice_command_parser.dart';
 
@@ -150,6 +151,12 @@ void main() {
     expect(_parser.parse('what did Arjun say about bed 9 yesterday').understood,
         isFalse);
     expect(_parser.parse('').understood, isFalse);
+    final now = DateTime(2026, 12, 14, 15, 4);
+    expect(VoiceHelp.answer('What time is it?', now: now), 'It is 3:04 PM.');
+    expect(VoiceHelp.answer('Help', now: now), contains('nothing happens until you tap'));
+    final unsupported = 'What is the capital of India?';
+    expect(VoiceHelp.answer(unsupported, now: now), isNull);
+    expect(_parser.parse(unsupported).actions, isEmpty);
   });
 
   test('FR-AST-21 server actions parse into the same types (hybrid)', () {

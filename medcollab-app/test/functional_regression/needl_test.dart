@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medcollab_app/core/realtime/hub_refresh_signal.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:medcollab_app/core/di/app_dependencies.dart';
@@ -430,13 +431,32 @@ void main() {
     await t.tap(find.text('Needl'));
     await t.pumpAndSettle();
     expect(find.text('Could not load Needls'), findsOneWidget);
+    int dmLoads() => transport.calls.where((r) => r.path.endsWith('/channels/dm')).length;
+    final firstAttempts = dmLoads();
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(dmLoads(), firstAttempts + 1);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(dmLoads(), firstAttempts + 1, reason: 'One automatic retry per failed load');
+
     transport.handler = null;
     transport.dms = [group()];
-    SharedFetch.invalidateAll();
-    await mount(t, const MessagesHubPage());
-    await t.tap(find.text('Needl'));
+    await t.tap(find.byKey(const Key('needls-retry')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('needl-g1')), findsOneWidget);
+
+    transport.handler =
+        (r) => r.path.endsWith('/channels/dm') ? reply({}, status: 500) : null;
+    SharedFetch.invalidateAll();
+    HubRefreshSignal.ping('synthetic refresh failure');
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 351));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('needl-g1')), findsOneWidget);
+    expect(find.byKey(const Key('needls-stale-bar')), findsOneWidget);
+    expect(find.text('No Needls yet'), findsNothing);
+    await t.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('FR-NDL-38 colleague preload excludes self and duplicates',
       (t) async {
@@ -801,6 +821,17 @@ void main() {
             .map((e) => e.widget as AppAvatar)
             .any((a) => a.isOnline),
         true);
+    transport.handler = (request) => request.path.endsWith('/users/C')
+        ? reply({'user': {...user('C'), 'speciality': 'Synthetic profile specialty'}})
+        : null;
+    await t.tap(find.text('Doctor C'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Synthetic profile specialty'), findsOneWidget);
+    expect(transport.calls.where((request) => request.path.endsWith('/users/C')), hasLength(1));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Night Team · 3 people'), findsOneWidget);
+    expect(find.textContaining('Synthetic profile specialty'), findsNothing);
   });
   testWidgets('FR-NDL-54 chat retains group identity and Needl menu',
       (t) async {
@@ -810,6 +841,9 @@ void main() {
             channelId: 'g1', channel: ChannelModel.fromJson(group())));
     await t.pumpAndSettle();
     expect(find.text('Night Team'), findsWidgets);
+    expect(find.byKey(const Key('call-voice')), findsNothing);
+    expect(find.byKey(const Key('call-video')), findsNothing);
+    expect(find.byKey(const Key('open-needl-voice')), findsOneWidget);
     expect(find.text('Synthetic group message'), findsOneWidget);
     expect(find.textContaining('Doctor B'), findsWidgets);
     await t.tap(find.byType(PopupMenuButton<String>).first);

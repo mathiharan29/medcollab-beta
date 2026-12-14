@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:medcollab_app/core/di/app_dependencies.dart';
 import 'package:medcollab_app/core/error/app_exception.dart';
+import 'package:medcollab_app/core/network/api_client.dart';
 import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:medcollab_app/features/handoffs/data/repositories/handoff_repository.dart';
 import 'package:medcollab_app/features/handoffs/presentation/cubit/handoffs_cubit.dart';
@@ -38,6 +39,20 @@ class _RecoveryAdapter implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options.path);
+    if (options.path == '/retry-dropped') {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.unknown,
+        error: 'Synthetic connection reset after request dispatch',
+      );
+    }
+    if (options.path == '/hosting-fallback') {
+      return ResponseBody.fromString(
+        'Application not found',
+        404,
+        headers: {'x-railway-fallback': ['true']},
+      );
+    }
     final isDetail = options.path == '/api/handoffs/handoff-recovered';
     final isSpaceList = options.path.startsWith('/api/spaces/') &&
         options.path.endsWith('/handoffs');
@@ -109,6 +124,31 @@ void main() {
       final recovered = await repository.getHandoffById('handoff-recovered');
       expect(recovered.id, cubit.state.handoffs.single.id);
       expect(recovered.toUser.id, 'doctor-b');
+
+      int requestsTo(String path) => adapter.requests.where((hit) => hit == path).length;
+      final clock = Stopwatch()..start();
+      await expectLater(
+        client.get<void>('/retry-dropped', parser: (_) {}),
+        throwsA(isA<AppException>()),
+      );
+      expect(requestsTo('/retry-dropped'), 4);
+      expect(clock.elapsed, greaterThanOrEqualTo(const Duration(milliseconds: 4200)));
+
+      await expectLater(
+        client.post<void>('/retry-dropped', data: {'text': 'Synthetic write'}, parser: (_) {}),
+        throwsA(isA<AppException>()),
+      );
+      expect(requestsTo('/retry-dropped'), 5,
+          reason: 'An ambiguous reset after dispatch must not repeat a write');
+      await expectLater(
+        client.get<void>('/hosting-fallback', parser: (_) {}),
+        throwsA(isA<AppException>().having(
+          (error) => error.message,
+          'message',
+          ApiClient.serverUnavailableMessage,
+        )),
+      );
+      expect(requestsTo('/hosting-fallback'), 1);
     });
 
     // The actual detail page must expose recovery from a transient error.

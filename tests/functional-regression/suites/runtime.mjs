@@ -39,8 +39,10 @@ const cases = [{
     } finally { socketA?.disconnect(); socketB.disconnect(); }
   },
 }, {
-  id: 'FR-RUN-02', module: 'RUN', timeoutMs: 60000, mongoRestart: true,
-  run: async ({ identity, request, db, pauseMongo, resumeMongo }) => {
+  id: 'FR-RUN-02', module: 'RUN', timeoutMs: 60000, mongoRestart: true, mongoFailpoint: true,
+  run: async ({ identity, request, db, pauseMongo, resumeMongo, backendPid, waitForBackendLog }) => {
+    const initialPid = backendPid();
+    assert.ok(Number.isSafeInteger(initialPid));
     const a = await identity('C');
     await request('/api/users/me', { method: 'PUT', token: a.token, body: { bio: 'Synthetic outage recovery profile' } });
     const before = await request('/api/users/me', { token: a.token });
@@ -73,7 +75,37 @@ const cases = [{
       } while (true);
       assert.equal(recovered.data.user._id, a.userId);
       assert.equal(recovered.data.user.bio, 'Synthetic outage recovery profile');
+      assert.equal(backendPid(), initialPid, 'Mongo outage must not require a backend restart');
     } finally { if (!resumed) await resumeMongo(); }
+
+    // Fail only the next background update on the users collection. A
+    // successful protected read and a later successful write must survive it.
+    const oldSeenAt = new Date("2020-01-01T00:00:00Z");
+    await db(async connection => {
+      await connection.collection('users').updateOne(
+        { _id: new connection.base.Types.ObjectId(a.userId) }, { $set: { lastSeenAt: oldSeenAt } },
+      );
+      await connection.db.admin().command({
+        configureFailPoint: 'failCommand', mode: { times: 1 },
+        data: {
+          failCommands: ['update'],
+          namespace: `${connection.db.databaseName}.users`,
+          errorCode: 2,
+        },
+      });
+    });
+    assert.equal((await request('/api/users/me', { token: a.token })).data.user._id, a.userId);
+    await waitForBackendLog('Background lastSeenAt failed:');
+    await db(async connection => {
+      const row = await connection.collection('users').findOne({ _id: new connection.base.Types.ObjectId(a.userId) });
+      assert.equal(row.lastSeenAt.toISOString(), oldSeenAt.toISOString());
+    });
+    assert.equal(backendPid(), initialPid, 'Rejected background update must not restart the process');
+    await request('/api/users/me', {
+      method: 'PUT', token: a.token, body: { bio: 'Synthetic bio after background failure' },
+    });
+    assert.equal((await request('/api/users/me', { token: a.token })).data.user.bio,
+      'Synthetic bio after background failure');
   },
 }];
 
