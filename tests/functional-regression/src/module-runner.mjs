@@ -51,7 +51,8 @@ export async function runModule(moduleName, cases) {
     const request = createHttp(origin);
     const identities = new Map();
     const context = {
-      request, uri, origin, inbox, waitForBackendLog: backend.waitForLog,
+      request, uri, origin, inbox,
+      waitForBackendLog: (...args) => backend.waitForLog(...args),
       backendPid: () => backend.child.pid,
       identity: async (label) => {
         if (!identities.has(label)) identities.set(label, await createIdentity(request, inbox, label));

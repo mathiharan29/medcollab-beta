@@ -157,7 +157,9 @@ await runModule('voice', [{
     assert.equal(unavailable.transcript ?? null, null);
     assert.equal(unavailable.mediaUrl, voice.url);
   },
-}, {
+}]);
+
+await runModule('voice-receipts', [{
   id: 'FR-VCE-17', module: 'VCE',
   run: async (context) => {
     const { request, db, origin } = context;

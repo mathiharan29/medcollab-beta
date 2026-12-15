@@ -100,13 +100,16 @@ const cases = [{
         const result = await disabledRequest(`/api/dev/${endpoint}`, { method: 'POST', token: a.token, expectedStatus: 403 });
         assert.equal(result.payload.success, false);
       }
-    } finally { await stopChild(backend?.child); await rm(runtime, { recursive: true, force: true }); }
+    } finally {
+      await stopChild(backend?.child);
+      await rm(runtime, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
     assert.equal(notifications.status, 200, 'Dev notification seeding must create three valid inbox records');
   },
 }, {
   id: 'FR-SUP-05', module: 'SUP',
   run: async ({ identity, request, db, inbox, restartBackend }) => {
-    const a = await identity('A');
+    const a = await identity('D');
     const capture = join(inbox, 'resend-capture.ndjson');
     const captureRows = async () => {
       try { return (await readFile(capture, 'utf8')).trim().split(/\r?\n/).map((line) => JSON.parse(line)); }

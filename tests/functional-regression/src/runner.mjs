@@ -90,14 +90,29 @@ export async function startBackend(uri, port, runtimeDirectory, inboxDirectory, 
     logWaiters.add(waiter);
   });
   try { await ready(`http://127.0.0.1:${port}`, child); return { child, logs, waitForLog }; }
-  catch (error) { child.kill(); throw new InfrastructureError(`${error.message}; backend startup output: ${logs().slice(-3000)}`); }
+  catch (error) {
+    await stopChild(child);
+    throw new InfrastructureError(`${error.message}; backend startup output: ${logs().slice(-3000)}`);
+  }
 }
 
 export async function stopChild(child) {
-  if (!child || child.exitCode !== null) return;
-  child.kill('SIGTERM');
-  await Promise.race([new Promise((resolve) => child.once('exit', resolve)), new Promise((resolve) => setTimeout(resolve, 5000))]);
-  if (child.exitCode === null) child.kill('SIGKILL');
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const terminate = (signal) => new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timeout);
+      resolve(true);
+    };
+    const timeout = setTimeout(() => {
+      child.off('exit', onExit);
+      resolve(false);
+    }, 5000);
+    child.once('exit', onExit);
+    child.kill(signal);
+  });
+  if (!(await terminate('SIGTERM')) && !(await terminate('SIGKILL'))) {
+    throw new InfrastructureError('Disposable backend did not terminate');
+  }
 }
 
 async function classificationSelfCheck() {
