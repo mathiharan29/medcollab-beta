@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "total": 313,
+  "total": 316,
   "tier": {
     "B": 188,
-    "F": 103,
+    "F": 106,
     "D": 22
   },
   "coverage": {
     "EXISTING": 48,
-    "NEW": 265
+    "NEW": 268
   },
   "priority": {
-    "P0": 166,
-    "P1": 137,
+    "P0": 168,
+    "P1": 138,
     "P2": 10
   },
   "module": {
@@ -33,7 +33,7 @@
     "RT": 10,
     "SRCH": 6,
     "SUP": 5,
-    "NAV": 5,
+    "NAV": 6,
     "OFF": 6,
     "SAVE": 3,
     "HOME": 3,
@@ -42,7 +42,7 @@
     "JRN": 6,
     "NDL": 55,
     "ADM": 2,
-    "AST": 42,
+    "AST": 44,
     "VCE": 16
   }
 }

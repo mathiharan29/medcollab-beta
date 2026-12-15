@@ -5490,6 +5490,57 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-AST-43",
+      "module": "AST",
+      "moduleName": "Voice assistant",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command",
+      "actions": "Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command",
+      "expected": "Both message proposals target the exact doctor with the intended text. The unsupported chat phrasing produces no action and no command executes without confirmation.",
+      "sourceReference": "v39 Assistant and session additions: Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and the isolated repository test adapters.",
+      "catalogLine": 626,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-AST-44",
+      "module": "AST",
+      "moduleName": "Voice assistant",
+      "tier": "F",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm",
+      "actions": "Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm",
+      "expected": "An unmatched proposal offers suggestions without a guessed choice. Cancellation does nothing. Selection restores the exact target and message, and only confirmation sends it once.",
+      "sourceReference": "v39 Assistant and session additions: Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and the isolated repository test adapters.",
+      "catalogLine": 627,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-NAV-07",
+      "module": "NAV",
+      "moduleName": "Startup/navigation/lifecycle",
+      "tier": "F",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token",
+      "actions": "Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token",
+      "expected": "Expiry at 30 seconds or closer qualifies for renewal. The protected request uses the refreshed token on its first attempt, and that token is stored. Malformed tokens skip the proactive check.",
+      "sourceReference": "v39 Assistant and session additions: Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and the isolated repository test adapters.",
+      "catalogLine": 628,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

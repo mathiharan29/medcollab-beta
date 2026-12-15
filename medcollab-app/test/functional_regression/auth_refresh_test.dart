@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medcollab_app/core/constants/api_endpoints.dart';
 import 'package:medcollab_app/core/error/app_exception.dart';
 import 'package:medcollab_app/core/network/api_client.dart';
+import 'package:medcollab_app/core/network/auth_interceptor.dart';
 import 'package:medcollab_app/core/storage/secure_storage_service.dart';
 
 class _AuthAdapter implements HttpClientAdapter {
@@ -76,11 +77,11 @@ class _AuthAdapter implements HttpClientAdapter {
 }
 
 Future<(ApiClient, SecureStorageService, _AuthAdapter)> _client(
-    _AuthAdapter adapter) async {
+    _AuthAdapter adapter, {String accessToken = 'synthetic-old'}) async {
   FlutterSecureStorage.setMockInitialValues({});
   final storage = SecureStorageService(storage: const FlutterSecureStorage());
   await storage.saveSession(
-    accessToken: 'synthetic-old',
+    accessToken: accessToken,
     refreshToken: 'synthetic-refresh',
     userId: 'doctor-synthetic',
   );
@@ -91,6 +92,30 @@ Future<(ApiClient, SecureStorageService, _AuthAdapter)> _client(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('FR-NAV-07: renew an expiring token before the protected request', () async {
+    final now = DateTime.utc(2026, 12, 14);
+    String tokenFor(DateTime expiry) {
+      final exp = expiry.millisecondsSinceEpoch ~/ 1000;
+      final payload = base64Url.encode(utf8.encode(jsonEncode({'exp': exp})));
+      return 'header.$payload.signature';
+    }
+
+    const margin = Duration(seconds: 30);
+    for (final offset in [31, 30, 0, -1]) {
+      final token = tokenFor(now.add(Duration(seconds: offset)));
+      expect(AuthInterceptor.expiresWithin(token, margin, now: now), offset <= 30);
+    }
+    expect(AuthInterceptor.expiresWithin('synthetic-old', margin, now: now), isFalse);
+
+    final expired = tokenFor(DateTime.now().toUtc().subtract(const Duration(minutes: 1)));
+    final (client, storage, adapter) = await _client(_AuthAdapter(), accessToken: expired);
+    final response = await client.get<String>('/protected', parser: (json) => json['value'] as String);
+    expect(response.requireData(), 'Bearer synthetic-new-1');
+    expect(adapter.refreshRequests, 1);
+    expect(adapter.seenAuthorizations, ['Bearer synthetic-new-1']);
+    expect(await storage.getAccessToken(), 'synthetic-new-1');
+  });
 
   test('FR-NAV-02: concurrent 401 refresh and recoverable retry', () async {
     final (client, storage, adapter) = await _client(

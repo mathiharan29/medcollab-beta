@@ -7,13 +7,13 @@ To regenerate this file after updating the registry, run `node tests/functional-
 
 | Feature | Backend cases | Flutter cases | Security cases | Android cases | Total unique cases |
 |---|---:|---:|---:|---:|---:|
-| Authentication and sessions (`authentication`) | 19 | 4 | 0 | 4 | 27 |
+| Authentication and sessions (`authentication`) | 19 | 5 | 0 | 4 | 28 |
 | Profiles and preferences (`profile`) | 10 | 1 | 0 | 0 | 11 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
 | Direct messaging and consent (`direct-messaging`) | 27 | 7 | 0 | 1 | 35 |
 | Group and channel messaging (`group-messaging`) | 35 | 2 | 0 | 0 | 37 |
 | Voice messaging (`voice-messaging`) | 5 | 12 | 0 | 1 | 18 |
-| Voice assistant (`voice-assistant`) | 2 | 28 | 0 | 1 | 31 |
+| Voice assistant (`voice-assistant`) | 2 | 30 | 0 | 1 | 33 |
 | Voice Assistant — Live Audio (`voice-assistant-live-audio`) | 0 | 0 | 0 | 3 | 3 |
 | Voice Assistant — Prerecorded File Recognition (`voice-assistant-prerecorded`) | 0 | 0 | 0 | 6 | 6 |
 | Voice Assistant — Noise & Reliability (`voice-assistant-noise`) | 0 | 0 | 0 | 2 | 2 |
@@ -25,14 +25,14 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Notifications (`notifications`) | 21 | 2 | 0 | 3 | 26 |
 | Workspaces and invitations (`workspaces`) | 22 | 1 | 0 | 1 | 24 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
-| Navigation and home (`navigation`) | 0 | 15 | 0 | 5 | 20 |
+| Navigation and home (`navigation`) | 0 | 16 | 0 | 5 | 21 |
 | Offline and recovery (`offline-recovery`) | 8 | 16 | 0 | 3 | 27 |
 | Saved items and sharing links (`saved-and-shared`) | 1 | 8 | 0 | 1 | 10 |
 | Realtime and availability (`realtime`) | 18 | 9 | 0 | 1 | 28 |
 | Support and platform operations (`support-and-ops`) | 6 | 1 | 0 | 0 | 7 |
 | Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
 
-The catalog has **313 unique cases** and **582 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **316 unique cases** and **586 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -355,3 +355,6 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | voice-assistant-prerecorded | `FR-AST-40` | Recognize digital message, availability and alert commands | Android (hosted) | [voice_assistant_test.dart](../../medcollab-app/integration_test/functional_regression/voice_assistant_test.dart) |
 | voice-assistant-noise | `FR-AST-41` | Characterize repeated clean and controlled-noise speech on the hosted Android recognizer | Android (hosted) | [voice_assistant_test.dart](../../medcollab-app/integration_test/functional_regression/voice_assistant_test.dart) |
 | voice-assistant-noise | `FR-AST-42` | Observe recognition under competing speech, background-only input, silence and ambiguous or incomplete commands | Android (hosted) | [voice_assistant_test.dart](../../medcollab-app/integration_test/functional_regression/voice_assistant_test.dart) |
+| voice-assistant | `FR-AST-43` | Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command | Flutter | [voice_bot_cubit_test.dart](../../medcollab-app/test/functional_regression/voice_bot_cubit_test.dart) |
+| voice-assistant | `FR-AST-44` | Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm | Flutter | [voice_bot_cubit_test.dart](../../medcollab-app/test/functional_regression/voice_bot_cubit_test.dart) |
+| authentication, navigation | `FR-NAV-07` | Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token | Flutter | [auth_refresh_test.dart](../../medcollab-app/test/functional_regression/auth_refresh_test.dart) |

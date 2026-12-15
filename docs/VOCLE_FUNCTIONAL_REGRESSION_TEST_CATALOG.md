@@ -616,3 +616,13 @@ Sources: HomeDashboardPage, SpeechBridge, PlatformSpeechService, VoiceBotCubit, 
 | FR-AST-40 | Recognize digital message, availability and alert commands | Confirm and verify exact message persistence, signed-in availability, or actor-only mark-all-read against isolated synthetic data. | D/P1 | NEW |
 | FR-AST-41 | Characterize repeated clean and controlled-noise speech on the hosted Android recognizer | Measure actual wording, intent, target, latency and app outcome. Require declared functional anchors and every safety check. Preserve safe failures at exploratory levels. | D/P1 | NEW |
 | FR-AST-42 | Observe recognition under competing speech, background-only input, silence and ambiguous or incomplete commands | Assert unchanged route and persisted state before approval. Cancel unexpected actionable proposals, record hazards, and verify exact permitted choice and action. | D/P0 | NEW |
+
+### v39 Assistant and session additions
+
+Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and the isolated repository test adapters.
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-AST-43 | Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command | Both message proposals target the exact doctor with the intended text. The unsupported chat phrasing produces no action and no command executes without confirmation. | F/P1 | NEW |
+| FR-AST-44 | Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm | An unmatched proposal offers suggestions without a guessed choice. Cancellation does nothing. Selection restores the exact target and message, and only confirmation sends it once. | F/P0 | NEW |
+| FR-NAV-07 | Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token | Expiry at 30 seconds or closer qualifies for renewal. The protected request uses the refreshed token on its first attempt, and that token is stored. Malformed tokens skip the proactive check. | F/P0 | NEW |

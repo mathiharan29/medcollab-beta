@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | **1.3.0** |
+| **Version** | **1.4.0** |
 | **Date** | 2026-12-14 |
 | **For** | Sriram (QA / verifiers) |
 | **From** | Sanjay (app + server), beta round 12-12 |
@@ -210,10 +210,15 @@ A real two-phone call (media, NAT traversal, TURN), full-screen ringing on a loc
 
 ---
 
+## 8. Registered v39 cases
+
+FR-AST-43 covers message openers and split names. FR-AST-44 covers explicit choice and confirmation for a similar-sounding name. These IDs supersede the proposals numbered FR-AST-31 and FR-AST-32 in §7. The existing FR-AST-31 and FR-AST-32 live-audio journeys keep their assignments. FR-NAV-07 covers proactive renewal independently from the recovery checks in FR-NAV-02. Hosting fallback coverage stays with FR-RUN-03.
+
 ## Changelog
 
 | Version | Date | Change |
 |---|---|---|
+| 1.4.0 | 2026-12-14 | Register FR-AST-43, FR-AST-44 and FR-NAV-07. Preserve the existing live-audio IDs. |
 | 1.3.0 | 2026-12-14 | Device check (emulator) findings: a dropped participant ends a live call after a reconnect grace (`CALL_DISCONNECT_GRACE_MS`), an offline callee keeps ringing; in-app ringing without a banner; proposed FR-CALL-08. MINOR: new behaviour. |
 | 1.2.0 | 2026-12-14 | Round 12-14: voice / video calls (socket + REST + pushes), crash reports, assistant suggestions + phrasing, resilient group / Needl / subgroup loading, notification freshness, network retries; new keys; 12 proposed cases (§7). MINOR: new behaviour only; FR-AST-16, FR-AST-28 and FR-NDL-37 unchanged. |
 | 1.1.0 | 2026-12-13 | Round 12-13: played receipts, request note default, Needl/community photos, pins, thread mentions, support email, Haiku assistant; new keys; 8 proposed cases (§6). MINOR: the default request note changes an observable value. |

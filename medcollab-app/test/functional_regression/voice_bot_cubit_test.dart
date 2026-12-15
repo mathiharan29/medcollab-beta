@@ -11,6 +11,7 @@ import 'package:medcollab_app/features/voice_bot/data/voice_action_executor.dart
 import 'package:medcollab_app/features/voice_bot/domain/voice_actions.dart';
 import 'package:medcollab_app/features/voice_bot/presentation/voice_bot_cubit.dart';
 
+const _mathi = VoiceTarget(id: 'p:mathi', name: 'Dr Mathiharan');
 const _bala = VoiceTarget(id: 'p:b', name: 'Dr Bala Krishnan');
 const _asha1 =
     VoiceTarget(id: 'p:1', name: 'Dr Asha Rao', speciality: 'Cardiology');
@@ -59,11 +60,13 @@ void main() {
   late _Speech speech;
   late _Exec exec;
   var aiCalls = 0;
-  VoiceBotCubit make({bool ai = false}) => VoiceBotCubit(
+  VoiceBotCubit make({
+    bool ai = false,
+    List<VoiceTarget> people = const [_bala, _asha1, _asha2],
+  }) => VoiceBotCubit(
         speech: speech,
         executor: exec,
-        loadDirectory: () async =>
-            const VoiceDirectory(people: [_bala, _asha1, _asha2]),
+        loadDirectory: () async => VoiceDirectory(people: people),
         aiAvailable: () async => ai,
         interpretWithAi: (t) async {
           aiCalls++;
@@ -77,6 +80,65 @@ void main() {
     speech = _Speech();
     exec = _Exec();
     aiCalls = 0;
+  });
+
+  test('FR-AST-43 message openers and split names preserve the exact recipient', () async {
+    final cubit = make(people: const [_mathi, _bala]);
+    addTearDown(cubit.close);
+    for (final command in [
+      'hello send hi to Mathiharan',
+      'send Hi message to Mati Haran',
+    ]) {
+      await cubit.handleText(command);
+      final proposal = cubit.state.proposals.single as SendMessageAction;
+      expect(proposal.to.id, _mathi.id);
+      expect(proposal.text.toLowerCase(), 'hi');
+      expect(exec.done, isEmpty);
+      cubit.dismiss(proposal);
+    }
+
+    await cubit.handleText("Can you open Bala's conversation?");
+    expect(cubit.state.proposals, isEmpty);
+    expect(exec.done, isEmpty);
+  });
+
+  testWidgets('FR-AST-44 a similar name requires selection and confirmation', (tester) async {
+    final cubit = make(people: const [_mathi, _bala, _asha1, _asha2]);
+    addTearDown(cubit.close);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: BlocProvider.value(value: cubit, child: const VoiceBotPanel())),
+    ));
+
+    const command = 'hello send hi to Motihari';
+    final suggest = find.byKey(const Key('voicebot-suggest-p:mathi'));
+    final confirm = find.byKey(const Key('voicebot-confirm'));
+    await cubit.handleText(command);
+    await tester.pumpAndSettle();
+    final unclear = cubit.state.proposals.single as ClarifyAction;
+    expect(unclear.unmatched, isTrue);
+    expect(unclear.choices, isEmpty);
+    expect(unclear.suggestions.length, inInclusiveRange(1, 3));
+    expect(suggest, findsOneWidget);
+    expect(confirm, findsNothing);
+    expect(exec.done, isEmpty);
+    await cubit.cancel();
+    await tester.pumpAndSettle();
+    expect(suggest, findsNothing);
+    expect(exec.done, isEmpty);
+
+    await cubit.handleText(command);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(suggest);
+    await tester.tap(suggest);
+    await tester.pumpAndSettle();
+    final selected = cubit.state.proposals.single as SendMessageAction;
+    expect(selected.to.id, _mathi.id);
+    expect(selected.text, 'Hi');
+    expect(exec.done, isEmpty);
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(exec.done, [selected]);
   });
 
   test('FR-AST-03 spoken command → confirm card → nothing runs until confirmed',
