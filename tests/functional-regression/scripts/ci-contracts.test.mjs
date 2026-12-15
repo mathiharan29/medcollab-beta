@@ -30,6 +30,8 @@ test('fork changes select mapped modules; unknown shared changes select all', ()
   assert.deepEqual(affectedModules(['medcollab-backend/src/middleware/auth.js']), Object.keys(suiteFiles));
   assert.deepEqual(affectedModules(['tests/functional-regression/suites/handoffs.mjs']), Object.keys(suiteFiles));
   assert(affectedModules(['medcollab-backend/src/features/users/user.controller.js']).includes('HOME'));
+  assert.deepEqual(affectedModules(['medcollab-backend/src/features/calls/call.service.js']), ['CALL']);
+  assert.deepEqual(affectedModules(['medcollab-backend/src/socket/handlers/call.handler.js']), ['CALL']);
 });
 
 test('Flutter lane runs for client and reporter changes, and unknown diffs', () => {

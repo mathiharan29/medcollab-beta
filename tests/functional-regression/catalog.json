@@ -5881,6 +5881,57 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-CALL-01",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "B",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "C",
+      "title": "Start, answer and end a synthetic one-to-one voice call while relaying an offer, answer and ICE candidate.",
+      "actions": "Start, answer and end a synthetic one-to-one voice call while relaying an offer, answer and ICE candidate.",
+      "expected": "Exactly one persisted call moves from ringing to active to ended. Only the counterpart receives each signal. Both receive one terminal event and the same duration. The matching timeline line exists and no call remains live.",
+      "sourceReference": "v39 call signaling and terminal outcomes: ",
+      "catalogLine": 684,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-CALL-03",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "B",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "C",
+      "title": "Decline, cancel and let synthetic calls time out with two configured callee devices.",
+      "actions": "Decline, cancel and let synthetic calls time out with two configured callee devices.",
+      "expected": "Each call has one correct terminal event and timeline line. Only missed outcomes create a missed-call alert. Each callee token receives one cancellation. Further accepts report the call ended.",
+      "sourceReference": "v39 call signaling and terminal outcomes: ",
+      "catalogLine": 685,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-CALL-06",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "B",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "C",
+      "title": "Answer the same synthetic video call from two connected callee sockets concurrently.",
+      "actions": "Answer the same synthetic video call from two connected callee sockets concurrently.",
+      "expected": "Exactly one answer succeeds and one active record persists. The caller receives one acceptance and both callee sockets receive the answered event.",
+      "sourceReference": "v39 call signaling and terminal outcomes: ",
+      "catalogLine": 686,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

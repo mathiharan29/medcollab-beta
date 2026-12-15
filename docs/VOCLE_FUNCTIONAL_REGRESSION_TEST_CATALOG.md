@@ -676,3 +676,11 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 |---|---|---|---|---|
 | FR-DM-10 | Fail the first two Direct and Groups reads, recover with Retry, fail the next refresh and return from each detail route. | Direct retries once after three seconds and Groups once after two. Manual Retry restores exact rows. A failed refresh keeps those rows with the tab-specific retry bar, including after returning from detail. | F/P1 | NEW |
 | FR-SOC-07 | Select two emoji reactions before acknowledgement, cancel and confirm removal of your reaction, then fail another add. | The picker remains open until Done. Requests carry ordered explicit states. Cancellation leaves all reactions intact, removal preserves the other doctor's reaction, and a failed add rolls back with a transient error banner. | F/P1 | NEW |
+
+### v39 call signaling and terminal outcomes
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-CALL-01 | Start, answer and end a synthetic one-to-one voice call while relaying an offer, answer and ICE candidate. | Exactly one persisted call moves from ringing to active to ended. Only the counterpart receives each signal. Both receive one terminal event and the same duration. The matching timeline line exists and no call remains live. | B/P0 | NEW |
+| FR-CALL-03 | Decline, cancel and let synthetic calls time out with two configured callee devices. | Each call has one correct terminal event and timeline line. Only missed outcomes create a missed-call alert. Each callee token receives one cancellation. Further accepts report the call ended. | B/P0 | NEW |
+| FR-CALL-06 | Answer the same synthetic video call from two connected callee sockets concurrently. | Exactly one answer succeeds and one active record persists. The caller receives one acceptance and both callee sockets receive the answered event. | B/P0 | NEW |

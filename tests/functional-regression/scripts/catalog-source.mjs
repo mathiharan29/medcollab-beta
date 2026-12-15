@@ -19,6 +19,7 @@ const modules = [
   ['HOME', 'Home/dashboard', 'C'], ['LINK', 'Forwarding/invites/deep links', 'F0'],
   ['RUN', 'Runtime/error recovery', 'U'], ['JRN', 'Cross-feature journeys', 'U'], ['NDL', 'Needl group conversations', 'C'],
   ['VCE', 'Needl Voice', 'C'], ['ADM', 'Platform operations', 'U'], ['AST', 'Voice assistant', 'U'],
+  ['CALL', 'Voice/video calls', 'C'],
 ];
 
 export const moduleNames = Object.fromEntries(modules.map(([code, name]) => [code, name]));

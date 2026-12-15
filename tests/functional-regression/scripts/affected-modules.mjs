@@ -5,9 +5,9 @@ import { suiteFiles } from './ci-contracts.mjs';
 const all = Object.keys(suiteFiles);
 const mappings = [
   [/\/features\/auth\/|\/services\/(otp|msg91Widget)\./, ['AUTH', 'PRO', 'JRN', 'VCE', 'AST']],
-  [/\/features\/users\//, ['PRO', 'DISC', 'JRN', 'NDL', 'HOME']],
+  [/\/features\/users\//, ['PRO', 'DISC', 'JRN', 'NDL', 'HOME', 'CALL']],
   [/\/features\/spaces\//, ['SPC', 'CH', 'HOF', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME']],
-  [/\/features\/channels\//, ['CH', 'DM', 'MSG', 'THR', 'SOC', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME']],
+  [/\/features\/channels\//, ['CH', 'DM', 'MSG', 'THR', 'SOC', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME', 'CALL']],
   [/\/features\/message-requests\//, ['REQ', 'DM', 'NOT', 'JRN', 'NDL']],
   [/\/features\/messages\//, ['MSG', 'THR', 'SOC', 'NOT', 'RT', 'SRCH', 'MED', 'JRN', 'NDL', 'VCE']],
   [/\/features\/media\/|\/utils\/localMediaStorage\./, ['MED', 'MSG', 'JRN', 'VCE', 'HOF']],
@@ -17,6 +17,7 @@ const mappings = [
   [/\/features\/(support|dev)\//, ['SUP']],
   [/\/features\/admin\//, ['ADM']],
   [/\/features\/assistant\//, ['AST']],
+  [/\/features\/calls\/|\/socket\/handlers\/call\.handler\./, ['CALL']],
 ];
 export function affectedModules(paths) {
   const selected = new Set();

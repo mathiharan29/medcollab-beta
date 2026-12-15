@@ -118,7 +118,9 @@
         "FR-AST-25",
         "FR-OFF-07",
         "FR-THR-07",
-        "FR-DM-10"
+        "FR-DM-10",
+        "FR-CALL-01",
+        "FR-CALL-06"
       ]
     },
     {
@@ -236,7 +238,7 @@
     },
     {
       "id": "voice-assistant-live-audio",
-      "name": "Voice Assistant — Live Audio",
+      "name": "Voice Assistant \u2014 Live Audio",
       "caseIds": [
         "FR-AST-31",
         "FR-AST-32",
@@ -245,7 +247,7 @@
     },
     {
       "id": "voice-assistant-prerecorded",
-      "name": "Voice Assistant — Prerecorded File Recognition",
+      "name": "Voice Assistant \u2014 Prerecorded File Recognition",
       "caseIds": [
         "FR-AST-34",
         "FR-AST-36",
@@ -257,8 +259,11 @@
     },
     {
       "id": "voice-assistant-noise",
-      "name": "Voice Assistant — Noise & Reliability",
-      "caseIds": ["FR-AST-41", "FR-AST-42"]
+      "name": "Voice Assistant \u2014 Noise & Reliability",
+      "caseIds": [
+        "FR-AST-41",
+        "FR-AST-42"
+      ]
     },
     {
       "id": "handoff",
@@ -520,7 +525,8 @@
         "FR-THR-06",
         "FR-NOT-08",
         "FR-NOT-07",
-        "FR-THR-07"
+        "FR-THR-07",
+        "FR-CALL-03"
       ]
     },
     {
@@ -687,7 +693,10 @@
         "FR-VCE-15",
         "FR-HOF-14",
         "FR-HOF-16",
-        "FR-VCE-17"
+        "FR-VCE-17",
+        "FR-CALL-01",
+        "FR-CALL-03",
+        "FR-CALL-06"
       ]
     },
     {
@@ -760,6 +769,15 @@
         "FR-AST-02",
         "FR-AST-23",
         "FR-AST-24"
+      ]
+    },
+    {
+      "id": "video-calling",
+      "name": "Video Calling",
+      "caseIds": [
+        "FR-CALL-01",
+        "FR-CALL-03",
+        "FR-CALL-06"
       ]
     }
   ]
