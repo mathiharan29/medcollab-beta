@@ -656,3 +656,9 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-AUTH-08 | Read the live synthetic account through profile and nested message routes while an independent database connection edits its state. | Each request reads current account state. Nested protect performs one account read. Recent activity does not trigger another last-seen write before 60 seconds. The next request rejects inactive or deleted accounts and sees restored profile edits. | B/P0 | NEW |
 | FR-NAV-06 | Swipe from the middle of three inner tabs, overscroll the settled edge by 55 and 56 pixels, then swipe back and return from a child route. | Only the 56 px edge overscroll advances to the next main tab. Reversing the swipe and returning from the child route restore the selected inner tab. | F/P1 | NEW |
 | FR-SUP-05 | Submit each support-ticket type with mail disabled, accepted, rejected and failing at transport. | Every submission returns 201 and stores one ticket. The disabled provider receives no calls. Each configured ticket produces one attempt with escaped HTML and no account phone. | B/P1 | NEW |
+
+### v39 forwarding original text and media
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-MSG-14 | Forward synthetic text, photo, document and audio across two normal chats, replay each key, and try removed or inaccessible sources. | One durable copy per key and target. Original author, source IDs, captions and authorized media bytes survive forwarding again. Forwarded audio appears in normal chat. Unavailable sources do not produce a copy. | B/P1 | NEW |

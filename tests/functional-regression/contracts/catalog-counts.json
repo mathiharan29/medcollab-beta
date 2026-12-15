@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "total": 331,
+  "total": 332,
   "tier": {
-    "B": 196,
+    "B": 197,
     "F": 113,
     "D": 22
   },
   "coverage": {
     "EXISTING": 48,
-    "NEW": 283
+    "NEW": 284
   },
   "priority": {
     "P0": 170,
-    "P1": 150,
+    "P1": 151,
     "P2": 11
   },
   "module": {
@@ -23,7 +23,7 @@
     "CH": 8,
     "REQ": 9,
     "DM": 14,
-    "MSG": 13,
+    "MSG": 14,
     "THR": 7,
     "SOC": 7,
     "HOF": 29,

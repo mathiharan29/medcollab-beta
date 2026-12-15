@@ -5796,6 +5796,23 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-MSG-14",
+      "module": "MSG",
+      "moduleName": "Root messaging",
+      "tier": "B",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "C",
+      "title": "Forward synthetic text, photo, document and audio across two normal chats, replay each key, and try removed or inaccessible sources.",
+      "actions": "Forward synthetic text, photo, document and audio across two normal chats, replay each key, and try removed or inaccessible sources.",
+      "expected": "One durable copy per key and target. Original author, source IDs, captions and authorized media bytes survive forwarding again. Forwarded audio appears in normal chat. Unavailable sources do not produce a copy.",
+      "sourceReference": "v39 forwarding original text and media: ",
+      "catalogLine": 664,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

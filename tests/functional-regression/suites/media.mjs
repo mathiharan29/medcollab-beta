@@ -2,25 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
+import { download, makeWav, pdf, upload } from '../src/media-fixtures.mjs';
 
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2, 3]);
-const pdf = Buffer.from('%PDF-1.4\n% Synthetic document\n');
 const mp4 = Buffer.from([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109, 0, 0, 0, 1]);
-
-async function upload(request, token, name, mimeType, bytes, context = 'message', expectedStatus = 200, timeoutMs = 10000) {
-  const formData = new FormData();
-  formData.set('context', context);
-  if (bytes !== null) formData.set('file', new Blob([bytes], { type: mimeType }), name);
-  return request('/api/media/upload', { method: 'POST', token, formData, expectedStatus, timeoutMs });
-}
-
-async function download(url, origin, token, expectedStatus = 200) {
-  const parsed = new URL(url);
-  assert.equal(parsed.origin, origin, 'Media URL must remain on disposable loopback backend');
-  const response = await fetch(parsed, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
-  assert.equal(response.status, expectedStatus);
-  return Buffer.from(await response.arrayBuffer());
-}
 
 async function fixture(identity, request) {
   const a = await identity('A'), b = await identity('B');
@@ -106,19 +91,7 @@ const cases = [{
       assert.equal(persisted.content.mediaUrl, uploaded.url);
     });
     // WAV with 8000 silent 8-bit mono samples at 8 kHz.
-    const wav = Buffer.alloc(44 + 8000, 128);
-    wav.write('RIFF', 0);
-    wav.writeUInt32LE(wav.length - 8, 4);
-    wav.write('WAVEfmt ', 8);
-    wav.writeUInt32LE(16, 16);
-    wav.writeUInt16LE(1, 20);
-    wav.writeUInt16LE(1, 22);
-    wav.writeUInt32LE(8000, 24);
-    wav.writeUInt32LE(8000, 28);
-    wav.writeUInt16LE(1, 32);
-    wav.writeUInt16LE(8, 34);
-    wav.write('data', 36);
-    wav.writeUInt32LE(wav.length - 44, 40);
+    const wav = makeWav();
     const audio = (await upload(request, f.a.token, 'synthetic-voice.wav', 'audio/wav', wav)).data;
     assert.equal(audio.format, 'audio');
     assert.equal(audio.storage, 'local');

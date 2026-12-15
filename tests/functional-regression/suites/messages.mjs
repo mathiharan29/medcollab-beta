@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
 import { connectSocket, waitFor } from '../src/socket.mjs';
+import { download, makeWav, pdf, png, upload } from '../src/media-fixtures.mjs';
 
 const cases = [{
   id: 'FR-MSG-01', module: 'MSG',
@@ -494,6 +495,100 @@ const cases = [{
       assert.equal(roots, 101);
       assert.equal(await connection.collection('messages').countDocuments({ channelId: new connection.base.Types.ObjectId(channelId), threadId: objectId(connection, 100) }), 1);
     });
+  },
+}, {
+  id: 'FR-MSG-14', module: 'MSG',
+  run: async ({ identity, request, db, origin }) => {
+    const [a, b, x] = await Promise.all([identity('A'), identity('B'), identity('C')]);
+    const createChannel = async (label, guest) => {
+      const { data } = await request('/api/spaces', {
+        method: 'POST', token: a.token, expectedStatus: 201,
+        body: { type: 'department', name: `Synthetic Forward ${label}` },
+      });
+      await request('/api/spaces/join', {
+        method: 'POST', token: guest.token, body: { inviteCode: data.space.inviteCode },
+      });
+      return data.channels.find((channel) => channel.name === 'general')._id;
+    };
+    const source = await createChannel('Source', b);
+    const target = await createChannel('Target', x);
+    const onward = await createChannel('Onward', x);
+    const path = (channelId) => `/api/channels/${channelId}/messages`;
+    const send = async (channelId, sender, body, expectedStatus = 201) =>
+      (await request(path(channelId), { method: 'POST', token: sender.token, body, expectedStatus })).data?.message;
+    const makeForward = (channelId, messageId, clientMessageId) => ({
+      type: 'text', content: { text: 'Synthetic unsent placeholder' },
+      forwardOf: { channelId, messageId }, clientMessageId,
+    });
+    const expected = new Map();
+    const verifyCopy = (copy, original, type, content) => {
+      assert.ok(copy);
+      assert.equal(copy.type, type);
+      assert.equal(copy.forwarded.fromUserId, b.userId);
+      assert.equal(copy.forwarded.sourceChannelId, source);
+      assert.equal(copy.forwarded.sourceMessageId, original._id);
+      assert.equal(copy.forwarded.fromName,
+        [original.senderId.displayTitle, original.senderId.name].filter(Boolean).join(' '));
+      for (const [key, value] of Object.entries(content)) assert.deepEqual(copy.content[key], value);
+      assert.ok(!copy.content.text.includes('vocle://'));
+      if (content.mediaUrl) assert.ok(!copy.content.text.includes(content.mediaUrl));
+    };
+
+    for (const [type, name, mime, bytes] of [
+      ['text'], ['image', 'sample.png', 'image/png', png],
+      ['document', 'sample.pdf', 'application/pdf', pdf], ['audio', 'sample.wav', 'audio/wav', makeWav()],
+    ]) {
+      const content = { text: `Synthetic original ${type}` };
+      if (bytes) {
+        const { data } = await upload(request, b.token, name, mime, bytes);
+        assert.equal(data.storage, 'local');
+        Object.assign(content, { mediaUrl: data.url, fileName: data.fileName, mimeType: data.mimeType });
+      }
+      if (type === 'audio') Object.assign(content, { durationMs: 1000, waveform: [0, 50, 100], voiceMode: true });
+      const original = await send(source, b, { type, content });
+      assert.ok(original?._id);
+      const canonical = { ...content, ...(type === 'audio' ? { voiceMode: false } : {}) };
+      const key = `regression-forward-${type}`;
+      const payload = makeForward(source, original._id, key);
+      const first = await send(target, a, payload);
+      assert.notEqual(first._id, original._id);
+      assert.equal((await send(target, a, payload, 200))._id, first._id);
+      const second = await send(onward, a, makeForward(target, first._id, key));
+      assert.notEqual(second._id, first._id);
+      assert.equal((await send(onward, a, makeForward(target, first._id, key), 200))._id, second._id);
+      verifyCopy(first, original, type, canonical);
+      verifyCopy(second, original, type, canonical);
+      expected.set(original._id, { original, type, canonical, bytes, ids: [first._id, second._id] });
+    }
+
+    const text = [...expected.values()].find((item) => item.type === 'text').original;
+    await send(target, x, makeForward(source, text._id, 'regression-forward-denied'), 403);
+    const deleted = await send(source, b, { type: 'text', content: { text: 'Synthetic removed original' } });
+    await request(`${path(source)}/${deleted._id}?scope=everyone`, { method: 'DELETE', token: b.token });
+    await send(target, a, makeForward(source, deleted._id, 'regression-forward-deleted'), 404);
+
+    for (const [index, channel] of [target, onward].entries()) {
+      const { data } = await request(path(channel), { token: x.token });
+      const copies = data.messages.filter((message) => message.forwarded);
+      assert.equal(copies.length, expected.size);
+      for (const copy of copies) {
+        const item = expected.get(copy.forwarded.sourceMessageId);
+        assert.ok(item);
+        assert.equal(copy._id, item.ids[index]);
+        verifyCopy(copy, item.original, item.type, item.canonical);
+        if (item.bytes) assert.deepEqual(await download(copy.content.mediaUrl, origin, x.token), item.bytes);
+      }
+      const voice = await request(`${path(channel)}?mode=voice`, { token: x.token });
+      assert.deepEqual(voice.data.messages, []);
+      await db(async (connection) => {
+        const stored = await connection.collection('messages').find({
+          channelId: new connection.base.Types.ObjectId(channel),
+          'forwarded.sourceMessageId': { $exists: true },
+        }).toArray();
+        assert.deepEqual(stored.map((row) => String(row._id)).sort(),
+          [...expected.values()].map((item) => item.ids[index]).sort());
+      });
+    }
   },
 }];
 
