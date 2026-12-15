@@ -1,4 +1,5 @@
 import 'package:firebase_messaging_platform_interface/firebase_messaging_platform_interface.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medcollab_app/core/notifications/call_notification.dart';
 import 'package:medcollab_app/core/notifications/grouped_message_notification.dart';
@@ -124,7 +125,8 @@ void main() {
         'the second call rings in its own foreground route');
     await control('pilot-call-background');
     await expectNativeCallNotifications(declinedId, 1);
-    final decline = await control('pilot-call-decline-from-shade');
+    final decline =
+        await control('pilot-call-decline-from-shade', {'mode': 'normal'});
     expect(decline['callId'], declinedId);
     await expectNativeCallNotifications(declinedId, 0);
     await control('pilot-call-resume');
@@ -132,6 +134,74 @@ void main() {
         'the decline from Android System UI ends the app call');
     observations.add('The native Decline button sent one REST request for '
         'the second call, changed its backend state, and cleared its shade entry.');
+    Future<String> redial({bool background = true}) async {
+      await until(
+          tester,
+          () => controller.session == null && callPage.evaluate().isEmpty,
+          'the ended call route clears before redial');
+      final next = await control('pilot-call-invite');
+      final id = next['callId'] as String;
+      await until(
+          tester,
+          () =>
+              controller.session?.callId == id &&
+              controller.session?.phase == CallPhase.ringingIn &&
+              callPage.evaluate().length == 1,
+          'the new call rings in its own foreground route');
+      if (background) {
+        await control('pilot-call-background');
+        await expectNativeCallNotifications(id, 1);
+      }
+      return id;
+    }
+
+    final expiredId = await redial();
+    final expired = await control('pilot-call-expired-access');
+    await deviceStorage.saveAccessToken(expired['accessToken'] as String);
+    final refreshed =
+        await control('pilot-call-decline-from-shade', {'mode': 'expired'});
+    expect(refreshed['callId'], expiredId);
+    await expectNativeCallNotifications(expiredId, 0);
+    await control('pilot-call-resume');
+    await until(tester, () => !controller.inCall,
+        'the decline after access refresh ends the app call');
+    observations.add('Android System UI Decline used the stored refresh token '
+        'after the backend rejected the expired access token. The retry '
+        'declined the same call and cleared the shade entry.');
+
+    final interruptedId = await redial();
+    final interrupted =
+        await control('pilot-call-decline-from-shade', {'mode': 'interrupted'});
+    expect(interrupted['callId'], interruptedId);
+    await expectNativeCallNotifications(interruptedId, 0);
+    await control('pilot-call-resume');
+    final declineButton = find.byKey(const Key('call-decline')).hitTestable();
+    await until(
+        tester,
+        () =>
+            controller.session?.callId == interruptedId &&
+            declineButton.evaluate().length == 1,
+        'the same still-ringing call can be declined after foreground recovery');
+    await tester.tap(declineButton);
+    final recovered = await control('pilot-call-await-declined');
+    expect(recovered['callId'], interruptedId);
+    await until(tester, () => !controller.inCall,
+        'the in-app decline ends the recovered call');
+    observations.add('An injected REST outage left the original call ringing '
+        'on the backend. After returning to Vocle, the in-app Decline '
+        'terminated that same call.');
+
+    final lockedId = await redial(background: false);
+    final locked = await control('pilot-call-cancel-on-lock-screen');
+    expect(locked['callId'], lockedId);
+    expect(locked['keyguardReturned'], isTrue);
+    await control('pilot-call-resume');
+    await until(tester, () => !controller.inCall,
+        'cancellation on the lock screen ends the app call');
+    await expectNativeCallNotifications(lockedId, 0);
+    observations.add('Android showed the ringing call over keyguard. Caller '
+        'cancellation cleared the call notification and returned control to '
+        'keyguard before the emulator was unlocked.');
     await cleanupDevice(tester);
   });
 }

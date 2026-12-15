@@ -5,8 +5,9 @@ import { readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { deflateSync } from 'node:zlib';
+import { randomBytes } from 'node:crypto';
 import { backendRoot, outputRoot, runId } from '../src/config.mjs';
-import { startMongo, databaseUri, inspectDatabase } from '../src/db.mjs';
+import { startMongo, databaseUri, inspectDatabase, backendRequire } from '../src/db.mjs';
 import { startBackend, stopChild } from '../src/runner.mjs';
 import { createHttp } from '../src/http.mjs';
 import { capturedOtp } from '../src/fixtures.mjs';
@@ -104,7 +105,8 @@ export async function startDeviceServer({ adb, serial, caseId }) {
     await observe(foreground, (text) => resumed(text).includes(devicePackage), 'native foreground');
   };
   const callPilot = caseId === 'PILOT-CALL-NOTIFICATION';
-  let pilotCallId;
+  const pilotSigningKey = callPilot ? randomBytes(32).toString('hex') : undefined;
+  let pilotCallId, interruptedDeclinePath;
   const voice = await voiceAudioControls(caseId, serial, () => native('shell', 'getprop', 'ro.build.fingerprint'));
   const assistant = Boolean(voice || deviceCases[caseId].transcript);
   const digital = voice?.digitalAttempts;
@@ -136,6 +138,12 @@ export async function startDeviceServer({ adb, serial, caseId }) {
       const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
       const record = { method: req.method, pathname };
       requests.push(record);
+      if (req.method === 'POST' && pathname === interruptedDeclinePath) {
+        record.status = 503;
+        res.writeHead(503, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Synthetic call decline outage' }));
+        return;
+      }
       if (digitalDmFailure && req.method === 'POST' && pathname === '/api/channels/dm') {
         record.status = 503;
         res.writeHead(503, { 'content-type': 'application/json' });
@@ -149,7 +157,7 @@ export async function startDeviceServer({ adb, serial, caseId }) {
         return;
       }
       const upstream = httpRequest({ hostname: '127.0.0.1', port: backendPort, method: req.method, path: req.url, headers: req.headers }, (response) => {
-        if (digital) record.status = response.statusCode;
+        if (digital || callPilot) record.status = response.statusCode;
         res.writeHead(response.statusCode, response.headers); response.pipe(res);
       });
       upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
@@ -184,7 +192,9 @@ export async function startDeviceServer({ adb, serial, caseId }) {
     // reverse so the app talks to 127.0.0.1 inside the guest.
     await native('reverse', `tcp:${apiPort}`, `tcp:${apiPort}`);
     const apiOrigin = `http://127.0.0.1:${apiPort}`;
-    backend = await startBackend(uri, backendPort, runtime, inbox, { extraEnv: { API_BASE_URL: apiOrigin } });
+    backend = await startBackend(uri, backendPort, runtime, inbox, {
+      extraEnv: { API_BASE_URL: apiOrigin, ...(callPilot ? { JWT_SECRET: pilotSigningKey } : {}) },
+    });
     const request = createHttp(`http://127.0.0.1:${backendPort}`);
     const people = {};
     const voiceNames = { A: 'Dr Runner', B: voice?.digitalRecognition ? 'Dr Alex' : 'Dr Bala',
@@ -259,6 +269,22 @@ export async function startDeviceServer({ adb, serial, caseId }) {
       voiceDms[label] = direct.data.channel._id;
     }
     const voiceDmId = voiceDms.B;
+    const pilotCallState = async () =>
+      (await request(`/api/calls/${pilotCallId}`, { token: people.A.token })).data.call;
+    const cancelPilotCall = async () => {
+      const ended = await senderSocket.timeout(5000).emitWithAck('call:cancel', { callId: pilotCallId });
+      assert.equal(ended.ok, true, 'The disposable backend accepts cancellation from the caller');
+      const recorded = await pilotCallState();
+      assert.equal(recorded.status, 'missed');
+      assert.equal(recorded.live, false);
+    };
+    const keyguardState = async () => {
+      const policy = await native('shell', 'dumpsys', 'window', 'policy');
+      return {
+        showing: /\bmIsShowing=true\b/.test(policy),
+        occluded: /\bmKeyguardOccluded=true\b/.test(policy),
+      };
+    };
     const voiceDmText = caseId === 'FR-VCE-14' ? 'Synthetic text beside a Needl Voice clip' : undefined;
     if (voiceDmText) {
       await request(`/api/channels/${voiceDmId}/messages`, {
@@ -448,32 +474,87 @@ export async function startDeviceServer({ adb, serial, caseId }) {
             break;
           case 'pilot-call-cancel': {
             assert.ok(callPilot && pilotCallId);
-            const ended = await senderSocket.timeout(5000).emitWithAck('call:cancel', { callId: pilotCallId });
-            assert.equal(ended.ok, true, 'The disposable backend accepts cancellation from the caller');
-            const recorded = await request(`/api/calls/${pilotCallId}`, { token: people.A.token });
-            assert.equal(recorded.data.call.status, 'missed');
-            assert.equal(recorded.data.call.live, false);
+            await cancelPilotCall();
             answer = { callId: pilotCallId };
+            break;
+          }
+          case 'pilot-call-cancel-on-lock-screen': {
+            assert.ok(callPilot && pilotCallId);
+            const original = await native('shell', 'locksettings', 'get-disabled');
+            assert.ok(['true', 'false'].includes(original), 'Expected a known emulator lock-screen setting');
+            try {
+              if (original === 'true') await native('shell', 'locksettings', 'set-disabled', 'false');
+              await native('shell', 'input', 'keyevent', 'KEYCODE_SLEEP');
+              await observe(keyguardState, state => state.showing, 'Android keyguard showing');
+              await native('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+              await observe(keyguardState, state => state.showing && state.occluded, 'the ringing call over keyguard');
+              await cancelPilotCall();
+              await observe(keyguardState, state => state.showing && !state.occluded, 'unobstructed keyguard after cancellation');
+            } finally {
+              if (original === 'true') await native('shell', 'locksettings', 'set-disabled', 'true');
+              await native('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP');
+              await native('shell', 'wm', 'dismiss-keyguard');
+              await observe(keyguardState, state => !state.showing, 'restored unlocked test device');
+              assert.equal(await native('shell', 'locksettings', 'get-disabled'), original);
+            }
+            answer = { callId: pilotCallId, keyguardReturned: true };
             break;
           }
           case 'pilot-call-decline-from-shade': {
             assert.ok(callPilot && pilotCallId);
+            assert.ok(['normal', 'expired', 'interrupted'].includes(input.mode));
+            const path = `/api/calls/${pilotCallId}`;
+            const declinePath = `${path}/decline`;
+            const requestStart = requests.length;
+            const actionStatuses = () => requests.slice(requestStart)
+              .filter(row => row.method === 'POST' && row.pathname === declinePath)
+              .map(row => row.status);
             const dumpPath = `/data/local/tmp/vocle-shade-${runId}.xml`;
-            await native('shell', 'cmd', 'statusbar', 'expand-notifications');
+            if (input.mode === 'interrupted') interruptedDeclinePath = declinePath;
             try {
+              await native('shell', 'cmd', 'statusbar', 'expand-notifications');
               await native('shell', 'uiautomator', 'dump', '--compressed', dumpPath);
               const hierarchy = await native('shell', 'cat', dumpPath);
               const point = notificationShadeAction(hierarchy, 'Decline');
               await native('shell', 'input', 'tap', ...point);
-              const path = `/api/calls/${pilotCallId}`;
-              await observe(async () => (await request(path, { token: people.A.token })).data.call,
-                call => call.status === 'declined' && !call.live, 'native shade decline reaches the backend', 10000);
-              assert.equal(requests.filter(row => row.method === 'POST' && row.pathname === `${path}/decline`).length, 1);
+              if (input.mode === 'interrupted') {
+                await observe(actionStatuses, statuses => statuses.includes(503), 'the scoped REST decline outage', 10000);
+                assert.deepEqual(actionStatuses(), [503]);
+                const call = await pilotCallState();
+                assert.equal(call.status, 'ringing');
+                assert.equal(call.live, true);
+              } else {
+                await observe(async () => {
+                  const state = await pilotCallState();
+                  return state.status === 'declined' && !state.live && actionStatuses().includes(200);
+                }, Boolean, 'native shade decline reaches the backend', 10000);
+                assert.deepEqual(actionStatuses(), input.mode === 'expired' ? [401, 200] : [200]);
+                if (input.mode === 'expired') {
+                  const authSequence = requests.slice(requestStart)
+                    .filter(row => row.method === 'POST' && [declinePath, '/api/auth/refresh'].includes(row.pathname))
+                    .map(row => [row.pathname, row.status]);
+                  assert.deepEqual(authSequence, [[declinePath, 401], ['/api/auth/refresh', 200], [declinePath, 200]]);
+                }
+              }
             } finally {
+              interruptedDeclinePath = undefined;
               await native('shell', 'rm', '-f', dumpPath);
               await native('shell', 'cmd', 'statusbar', 'collapse');
             }
             answer = { callId: pilotCallId };
+            break;
+          }
+          case 'pilot-call-expired-access': {
+            assert.ok(callPilot && pilotCallId);
+            const jwt = backendRequire(backendRoot)('jsonwebtoken');
+            answer = { accessToken: jwt.sign({ userId: people.A.userId }, pilotSigningKey, { expiresIn: -60 }) };
+            break;
+          }
+          case 'pilot-call-await-declined': {
+            assert.ok(callPilot && pilotCallId);
+            const call = await observe(pilotCallState,
+              state => state.status === 'declined' && !state.live, 'the in-app decline clears the live call', 10000);
+            answer = { callId: call.callId };
             break;
           }
           case 'pilot-call-resume':
