@@ -32,7 +32,8 @@
         "FR-VCE-03",
         "FR-AST-01",
         "FR-AST-02",
-        "FR-NAV-07"
+        "FR-NAV-07",
+        "FR-AUTH-08"
       ]
     },
     {
@@ -588,7 +589,8 @@
         "FR-VCE-14",
         "FR-AST-19",
         "FR-AST-24",
-        "FR-NAV-07"
+        "FR-NAV-07",
+        "FR-NAV-06"
       ]
     },
     {
@@ -689,7 +691,8 @@
         "FR-SUP-04",
         "FR-ADM-01",
         "FR-ADM-02",
-        "FR-SUP-06"
+        "FR-SUP-06",
+        "FR-SUP-05"
       ]
     },
     {

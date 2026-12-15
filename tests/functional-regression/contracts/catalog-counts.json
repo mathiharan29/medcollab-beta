@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
-  "total": 328,
+  "total": 331,
   "tier": {
-    "B": 194,
-    "F": 112,
+    "B": 196,
+    "F": 113,
     "D": 22
   },
   "coverage": {
     "EXISTING": 48,
-    "NEW": 280
+    "NEW": 283
   },
   "priority": {
-    "P0": 169,
-    "P1": 148,
+    "P0": 170,
+    "P1": 150,
     "P2": 11
   },
   "module": {
-    "AUTH": 13,
+    "AUTH": 14,
     "PRO": 7,
     "DISC": 4,
     "SPC": 12,
@@ -32,8 +32,8 @@
     "PUSH": 6,
     "RT": 10,
     "SRCH": 6,
-    "SUP": 6,
-    "NAV": 6,
+    "SUP": 7,
+    "NAV": 7,
     "OFF": 7,
     "SAVE": 3,
     "HOME": 5,

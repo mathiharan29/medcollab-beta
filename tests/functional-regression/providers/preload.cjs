@@ -8,6 +8,19 @@ const backendRoot = process.env.VOCLE_BACKEND_DIR;
 const inbox = process.env.VOCLE_PROVIDER_INBOX;
 if (!backendRoot || !inbox) throw new Error('Provider fake requires isolated backend and inbox');
 mkdirSync(inbox, { recursive: true });
+const nativeFetch = global.fetch;
+global.fetch = async (url, options) => {
+  if (url !== 'https://api.resend.com/emails') return nativeFetch(url, options);
+  let mode = 'success';
+  try { mode = JSON.parse(readFileSync(join(inbox, 'resend-mode.json'), 'utf8')).mode; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const body = JSON.parse(options.body);
+  appendFileSync(join(inbox, 'resend-capture.ndjson'), `${JSON.stringify({ mode, method: options.method, body })}\n`, { mode: 0o600 });
+  if (mode === 'transport-error') throw new Error('Synthetic support mail transport failure');
+  if (mode === 'reject') return new Response(null, { status: 503 });
+  if (mode !== 'success') throw new Error(`Unknown synthetic Resend mode ${mode}`);
+  return new Response(null, { status: 202 });
+};
 let installClock = () => {};
 if (process.env.VOCLE_FAKE_CLOCK === '1') {
   const NativeDate = global.Date;

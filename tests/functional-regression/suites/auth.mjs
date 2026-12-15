@@ -5,6 +5,7 @@ import { backendRequire } from '../src/db.mjs';
 import { backendRoot } from '../src/config.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const send = (request, phone) => request('/api/auth/request-otp', { method: 'POST', body: { phone } });
 const verify = (request, phone, otp, expectedStatus = 200) => request('/api/auth/verify-otp', { method: 'POST', body: { phone, otp }, expectedStatus });
@@ -216,6 +217,76 @@ const cases = [{
       const users = await connection.collection('users').find({ phone: a.phone }).toArray();
       assert.equal(users.length, 1);
       assert.equal(String(users[0]._id), a.userId);
+    });
+  },
+}, {
+  id: 'FR-AUTH-08', module: 'AUTH', fakeClock: true,
+  run: async ({ identity, request, db, inbox }) => {
+    const start = '2026-12-14T12:00:00.000Z';
+    const setClock = (step, iso) =>
+      writeFile(join(inbox, `clock-0${step}.json`), JSON.stringify({ iso }));
+    await setClock(1, start);
+    const a = await identity('A');
+    const created = await request('/api/spaces', {
+      method: 'POST', token: a.token, expectedStatus: 201,
+      body: { name: 'Synthetic Live Account Workspace', type: 'department' },
+    });
+    const channel = created.data.channels.find((item) => item.name === 'general');
+    assert.ok(channel?._id);
+    const path = `/api/channels/${channel._id}/messages`;
+    const me = (expectedStatus = 200) =>
+      request('/api/users/me', { token: a.token, expectedStatus });
+
+    await db(async (writer) => {
+      const _id = new writer.base.Types.ObjectId(a.userId);
+      const users = writer.collection('users');
+      const profile = writer.db.collection('system.profile');
+      const seen = async () => (await users.findOne({ _id })).lastSeenAt?.toISOString();
+      const waitForSeen = async (expected) => {
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const actual = await seen();
+          if (actual === expected) return;
+          await delay(20);
+        }
+        assert.equal(await seen(), expected);
+      };
+
+      await waitForSeen(start);
+      await writer.db.command({ profile: 2 });
+      try {
+        const count = () => profile.countDocuments({
+          op: 'query', ns: `${writer.name}.users`, 'command.filter._id': _id,
+          'command.projection.fcmTokens': 0,
+        });
+        const before = await count();
+        assert.equal((await me()).data.user._id, a.userId);
+        assert.equal((await me()).data.user._id, a.userId);
+        assert.equal(await count(), before + 2, 'each profile request reads the account once');
+        assert.ok(Array.isArray((await request(path, { token: a.token })).data.messages));
+        assert.equal(await count(), before + 3, 'nested protect shares one account read');
+
+        await setClock(2, '2026-12-14T12:00:59.000Z');
+        await me();
+        assert.equal(await seen(), start);
+        assert.equal(await profile.countDocuments({
+          op: 'update', ns: `${writer.name}.users`, 'command.q._id': _id,
+          'command.u.$set.lastSeenAt': { $exists: true },
+        }), 0);
+        const later = '2026-12-14T12:01:01.000Z';
+        await setClock(3, later);
+        await me();
+        await waitForSeen(later);
+
+        assert.equal((await users.updateOne({ _id }, { $set: { isActive: false } })).modifiedCount, 1);
+        assert.match((await me(401)).payload.message, /deactivated/i);
+        const name = 'Dr Synthetic Edited Elsewhere';
+        assert.equal((await users.updateOne({ _id }, { $set: { isActive: true, name } })).modifiedCount, 1);
+        assert.equal((await me()).data.user.name, name);
+        assert.equal((await users.deleteOne({ _id })).deletedCount, 1);
+        assert.match((await me(401)).payload.message, /no longer exists/i);
+      } finally {
+        await writer.db.command({ profile: 0 });
+      }
     });
   },
 }];

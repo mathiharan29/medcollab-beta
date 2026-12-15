@@ -5745,6 +5745,57 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-AUTH-08",
+      "module": "AUTH",
+      "moduleName": "Authentication/session",
+      "tier": "B",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "U",
+      "title": "Read the live synthetic account through profile and nested message routes while an independent database connection edits its state.",
+      "actions": "Read the live synthetic account through profile and nested message routes while an independent database connection edits its state.",
+      "expected": "Each request reads current account state. Nested protect performs one account read. Recent activity does not trigger another last-seen write before 60 seconds. The next request rejects inactive or deleted accounts and sees restored profile edits.",
+      "sourceReference": "v39 live accounts, tab gestures and support mail: ",
+      "catalogLine": 656,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-NAV-06",
+      "module": "NAV",
+      "moduleName": "Startup/navigation/lifecycle",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Swipe from the middle of three inner tabs, overscroll the settled edge by 55 and 56 pixels, then swipe back and return from a child route.",
+      "actions": "Swipe from the middle of three inner tabs, overscroll the settled edge by 55 and 56 pixels, then swipe back and return from a child route.",
+      "expected": "Only the 56 px edge overscroll advances to the next main tab. Reversing the swipe and returning from the child route restore the selected inner tab.",
+      "sourceReference": "v39 live accounts, tab gestures and support mail: ",
+      "catalogLine": 657,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-SUP-05",
+      "module": "SUP",
+      "moduleName": "Support/developer tools",
+      "tier": "B",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "U",
+      "title": "Submit each support-ticket type with mail disabled, accepted, rejected and failing at transport.",
+      "actions": "Submit each support-ticket type with mail disabled, accepted, rejected and failing at transport.",
+      "expected": "Every submission returns 201 and stores one ticket. The disabled provider receives no calls. Each configured ticket produces one attempt with escaped HTML and no account phone.",
+      "sourceReference": "v39 live accounts, tab gestures and support mail: ",
+      "catalogLine": 658,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

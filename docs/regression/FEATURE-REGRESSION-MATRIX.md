@@ -7,7 +7,7 @@ To regenerate this file after updating the registry, run `node tests/functional-
 
 | Feature | Backend cases | Flutter cases | Security cases | Android cases | Total unique cases |
 |---|---:|---:|---:|---:|---:|
-| Authentication and sessions (`authentication`) | 19 | 5 | 0 | 4 | 28 |
+| Authentication and sessions (`authentication`) | 20 | 5 | 0 | 4 | 29 |
 | Profiles and preferences (`profile`) | 11 | 3 | 0 | 0 | 14 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
 | Direct messaging and consent (`direct-messaging`) | 27 | 8 | 0 | 1 | 36 |
@@ -25,14 +25,14 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Notifications (`notifications`) | 22 | 3 | 0 | 3 | 28 |
 | Workspaces and invitations (`workspaces`) | 23 | 1 | 0 | 1 | 25 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
-| Navigation and home (`navigation`) | 0 | 16 | 0 | 5 | 21 |
+| Navigation and home (`navigation`) | 0 | 17 | 0 | 5 | 22 |
 | Offline and recovery (`offline-recovery`) | 8 | 17 | 0 | 3 | 28 |
 | Saved items and sharing links (`saved-and-shared`) | 2 | 9 | 0 | 1 | 12 |
 | Realtime and availability (`realtime`) | 19 | 9 | 0 | 1 | 29 |
-| Support and platform operations (`support-and-ops`) | 7 | 1 | 0 | 0 | 8 |
+| Support and platform operations (`support-and-ops`) | 8 | 1 | 0 | 0 | 9 |
 | Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
 
-The catalog has **328 unique cases** and **607 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **331 unique cases** and **610 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -370,3 +370,6 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | notifications | `FR-NOT-08` | Reconcile unread conversation history with timestamps at the freshness boundary | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |
 | voice-messaging, voice-assistant | `FR-AST-46` | Save two speech locales and invoke recognition and file transcription | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |
 | voice-messaging, message-actions | `FR-VCE-18` | Play a synthetic voice bubble and apply receipt updates to sender and recipient views | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |
+| authentication | `FR-AUTH-08` | Read the live synthetic account through profile and nested message routes while an independent database connection edits its state. | Backend | [auth.mjs](../../tests/functional-regression/suites/auth.mjs) |
+| navigation | `FR-NAV-06` | Swipe from the middle of three inner tabs, overscroll the settled edge by 55 and 56 pixels, then swipe back and return from a child route. | Flutter | [tab_history_test.dart](../../medcollab-app/test/functional_regression/tab_history_test.dart) |
+| support-and-ops | `FR-SUP-05` | Submit each support-ticket type with mail disabled, accepted, rejected and failing at transport. | Backend | [support.mjs](../../tests/functional-regression/suites/support.mjs) |

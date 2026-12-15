@@ -648,3 +648,11 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-NOT-08 | Reconcile unread conversation history with timestamps at the freshness boundary | Older and boundary read entries are pruned. Fresh and server-unread entries survive reconciliation. Explicit clearing drops entries and cancels matching Android notification tags. | F/P1 | NEW |
 | FR-AST-46 | Save two speech locales and invoke recognition and file transcription | The primary locale and ordered languages survive reloading and are sent to the platform bridge for both operations. Empty or invalid selections fall back to the default. | F/P1 | NEW |
 | FR-VCE-18 | Play a synthetic voice bubble and apply receipt updates to sender and recipient views | Playback calls the receipt callback once. The sender receives one Played indicator after the update and the recipient view shows none, including on repeated updates. | F/P1 | NEW |
+
+### v39 live accounts, tab gestures and support mail
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-AUTH-08 | Read the live synthetic account through profile and nested message routes while an independent database connection edits its state. | Each request reads current account state. Nested protect performs one account read. Recent activity does not trigger another last-seen write before 60 seconds. The next request rejects inactive or deleted accounts and sees restored profile edits. | B/P0 | NEW |
+| FR-NAV-06 | Swipe from the middle of three inner tabs, overscroll the settled edge by 55 and 56 pixels, then swipe back and return from a child route. | Only the 56 px edge overscroll advances to the next main tab. Reversing the swipe and returning from the child route restore the selected inner tab. | F/P1 | NEW |
+| FR-SUP-05 | Submit each support-ticket type with mail disabled, accepted, rejected and failing at transport. | Every submission returns 201 and stores one ticket. The disabled provider receives no calls. Each configured ticket produces one attempt with escaped HTML and no account phone. | B/P1 | NEW |

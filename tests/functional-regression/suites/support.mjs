@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
 import { createHttp } from '../src/http.mjs';
@@ -102,6 +102,81 @@ const cases = [{
       }
     } finally { await stopChild(backend?.child); await rm(runtime, { recursive: true, force: true }); }
     assert.equal(notifications.status, 200, 'Dev notification seeding must create three valid inbox records');
+  },
+}, {
+  id: 'FR-SUP-05', module: 'SUP',
+  run: async ({ identity, request, db, inbox, restartBackend }) => {
+    const a = await identity('A');
+    const capture = join(inbox, 'resend-capture.ndjson');
+    const captureRows = async () => {
+      try { return (await readFile(capture, 'utf8')).trim().split(/\r?\n/).map((line) => JSON.parse(line)); }
+      catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    };
+    const rows = [];
+    const sendTickets = async () => {
+      const sent = [];
+      for (const type of ['bug', 'feature', 'feedback']) {
+        const title = `Synthetic ${type} <title>`;
+        const description = `<b>Example & "quotes"</b>`;
+        const body = { title, description };
+        if (type === 'bug') body.steps = '<steps>';
+        if (type === 'feature') body.context = '<context>';
+        const { data } = await request(`/api/support/${type}`, {
+          method: 'POST', token: a.token, body, expectedStatus: 201,
+        });
+        const row = await ticket(db, data.ticketId);
+        assert.equal(String(row.userId), a.userId);
+        assert.equal(row.type, type);
+        assert.equal(row.title, title);
+        assert.equal(row.description, description);
+        rows.push(data.ticketId);
+        sent.push({ id: data.ticketId, type, description });
+      }
+      return sent;
+    };
+
+    const mailEnv = {
+      RESEND_API_KEY: 'synthetic-provider-key',
+      SUPPORT_EMAIL_TO: 'team@example.invalid, triage@example.invalid',
+      SUPPORT_EMAIL_FROM: 'Regression <regression@example.invalid>',
+    };
+    await restartBackend({ ...mailEnv, RESEND_API_KEY: '', SUPPORT_EMAIL_TO: '' });
+    await sendTickets();
+    assert.deepEqual(await captureRows(), []);
+    await restartBackend(mailEnv);
+    const configured = await sendTickets();
+    await writeFile(join(inbox, 'resend-mode.json'), JSON.stringify({ mode: 'reject' }));
+    const rejected = await sendTickets();
+    await writeFile(join(inbox, 'resend-mode.json'), JSON.stringify({ mode: 'transport-error' }));
+    const failed = await sendTickets();
+
+    const calls = await captureRows();
+    assert.equal(calls.length, 9);
+    for (const [mode, tickets] of [['success', configured], ['reject', rejected], ['transport-error', failed]]) {
+      for (const item of tickets) {
+        const matches = calls.filter(({ body }) => body.text.includes(item.id));
+        assert.equal(matches.length, 1);
+        const [call] = matches;
+        assert.equal(call.mode, mode);
+        assert.equal(call.method, 'POST');
+        assert.equal(call.body.from, mailEnv.SUPPORT_EMAIL_FROM);
+        assert.deepEqual(call.body.to, ['team@example.invalid', 'triage@example.invalid']);
+        assert.ok(call.body.text.includes(item.description));
+        assert.ok(call.body.html.includes('&lt;b&gt;Example &amp; &quot;quotes&quot;&lt;/b&gt;'));
+        assert.ok(call.body.html.includes('&lt;title&gt;'));
+        assert.ok(!call.body.html.includes(item.description));
+        if (item.type === 'bug') assert.ok(call.body.html.includes('&lt;steps&gt;'));
+        if (item.type === 'feature') assert.ok(call.body.html.includes('&lt;context&gt;'));
+        assert.ok(!JSON.stringify(call.body).includes(a.phone));
+      }
+    }
+    await db(async (connection) => {
+      const own = await connection.collection('supporttickets').find({
+        userId: new connection.base.Types.ObjectId(a.userId),
+      }).toArray();
+      assert.equal(new Set(rows).size, 12);
+      assert.deepEqual(own.map((row) => String(row._id)).sort(), rows.sort());
+    });
   },
 }, {
   id: 'FR-SUP-06', module: 'SUP', fakeClock: true,

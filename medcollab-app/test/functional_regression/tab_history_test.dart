@@ -31,7 +31,7 @@ class _CounterState extends State<_Counter> {
 }
 
 class _Harness {
-  _Harness() {
+  _Harness({bool threeInnerTabs = false}) {
     router = GoRouter(
       initialLocation: AppRoutes.home,
       observers: [popups.createObserver()],
@@ -69,15 +69,26 @@ class _Harness {
               observers: [popups.createObserver()],
               routes: [GoRoute(path: AppRoutes.messages,
                   builder: (context, _) => DefaultTabController(
-                        length: 2,
+                        length: threeInnerTabs ? 3 : 2,
                         child: Column(children: [
-                          const TabBar(tabs: [Tab(text: 'Direct'), Tab(text: 'Groups')]),
+                          TabBar(tabs: [
+                            const Tab(text: 'Direct'),
+                            if (threeInnerTabs) const Tab(text: 'Needl'),
+                            const Tab(text: 'Groups'),
+                          ]),
                           Expanded(child: TabBarView(children: [
                             Center(child: FilledButton(
                               onPressed: () => context.push('/chat'),
                               child: const Text('DIRECT PAGE'),
                             )),
-                            const Center(child: Text('GROUPS PAGE')),
+                            if (threeInnerTabs)
+                              const Center(child: Text('NEEDL PAGE')),
+                            Center(child: threeInnerTabs
+                                ? FilledButton(
+                                    onPressed: () => context.push('/chat'),
+                                    child: const Text('GROUPS PAGE'),
+                                  )
+                                : const Text('GROUPS PAGE')),
                           ])),
                         ]),
                       ))],
@@ -374,28 +385,62 @@ void main() {
     expect(find.text('HANDOFFS PAGE'), findsOneWidget);
   });
 
-  testWidgets('proposed NAV-06 beta 12-12 item 5: one long swipe stops at the next inner option '
-      '(never runs on into the next main page)', (tester) async {
+  testWidgets('FR-NAV-06 inner swipes stop at the edge and hand off at 56 px',
+      (tester) async {
+    h.router.dispose();
+    h = _Harness(threeInnerTabs: true);
     await tester.pumpWidget(h.app());
     await tester.pumpAndSettle();
     await tester.tap(find.text('Messages'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Needl'));
+    await tester.pumpAndSettle();
 
-    // A single long drag from Direct: Groups, and still on Messages.
-    await tester.drag(find.text('DIRECT PAGE'), const Offset(-1200, 0));
+    await tester.drag(find.text('NEEDL PAGE'), const Offset(-1200, 0));
     await tester.pumpAndSettle();
     expect(find.text('GROUPS PAGE'), findsOneWidget);
-    expect(h.path, AppRoutes.messages, reason: 'the swipe began mid-tabs, so it stays inside');
-
-    // Swiping back right returns to Direct (the left option), not Home.
-    await tester.drag(find.text('GROUPS PAGE'), const Offset(1200, 0));
-    await tester.pumpAndSettle();
-    expect(find.text('DIRECT PAGE'), findsOneWidget);
     expect(h.path, AppRoutes.messages);
 
-    // A deliberate swipe right from the first option leaves for Home.
-    await tester.drag(find.text('DIRECT PAGE'), const Offset(400, 0));
+    Future<void> edgeOverscroll(double pixels) async {
+      final context = tester.element(find.text('GROUPS PAGE'));
+      final position = Scrollable.of(context).position;
+      expect(position.pixels, position.maxScrollExtent);
+      final metrics = position.copyWith();
+      // Scroll notifications report overscroll after gesture slop is consumed.
+      ScrollStartNotification(
+        metrics: metrics,
+        context: context,
+        dragDetails: DragStartDetails(),
+      ).dispatch(context);
+      OverscrollNotification(
+        metrics: metrics,
+        context: context,
+        overscroll: pixels,
+        dragDetails: DragUpdateDetails(
+          globalPosition: Offset.zero,
+          delta: Offset(-pixels, 0),
+          primaryDelta: -pixels,
+        ),
+      ).dispatch(context);
+      ScrollEndNotification(metrics: metrics, context: context).dispatch(context);
+      await tester.pumpAndSettle();
+    }
+
+    await edgeOverscroll(55);
+    expect(h.path, AppRoutes.messages);
+    expect(find.text('GROUPS PAGE'), findsOneWidget);
+    await edgeOverscroll(56);
+    expect(h.path, AppRoutes.handoffs);
+    expect(find.text('HANDOFFS PAGE'), findsOneWidget);
+
+    await _swipe(tester, left: false);
+    expect(h.path, AppRoutes.messages);
+    expect(find.text('GROUPS PAGE'), findsOneWidget);
+    await tester.tap(find.text('GROUPS PAGE'));
     await tester.pumpAndSettle();
-    expect(h.path, AppRoutes.home);
+    expect(h.path, '/chat');
+    await _back(tester);
+    expect(h.path, AppRoutes.messages);
+    expect(find.text('GROUPS PAGE'), findsOneWidget);
   });
 }
