@@ -6017,6 +6017,57 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-CALL-10",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "F",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Deny outgoing and incoming media capture, then retry a video call with a mock recorder and camera.",
+      "actions": "Deny outgoing and incoming media capture, then retry a video call with a mock recorder and camera.",
+      "expected": "Outgoing denial sends no invite. Answer denial declines once and shows permission guidance. A later video call acquires exactly its audio and video tracks.",
+      "sourceReference": "v39 Flutter call control, deadlines and teardown: ",
+      "catalogLine": 707,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-CALL-11",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "F",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Simulate an offline invite, early ICE, connecting and disconnection deadlines, recovery, and ICE failure.",
+      "actions": "Simulate an offline invite, early ICE, connecting and disconnection deadlines, recovery, and ICE failure.",
+      "expected": "Failed invite clears media. Early ICE applies after the remote description. The 30-second and 12-second timers end calls at their deadlines, recovery cancels the timer, and terminal failure releases media once.",
+      "sourceReference": "v39 Flutter call control, deadlines and teardown: ",
+      "catalogLine": 708,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-CALL-23",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "End a connected test call and redial before its delayed close, then end the second call.",
+      "actions": "End a connected test call and redial before its delayed close, then end the second call.",
+      "expected": "Each track, peer and renderer is disposed once. Queued ICE and old callbacks do not affect the next call. The call page closes, the ticker clears, and call mode is off after the second end.",
+      "sourceReference": "v39 Flutter call control, deadlines and teardown: ",
+      "catalogLine": 709,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

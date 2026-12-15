@@ -699,3 +699,11 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 |---|---|---|---|---|
 | FR-CALL-04 | Attempt call invitations from unsupported or unavailable synthetic chats and accounts. | Malformed input, unavailable recipients and ineligible or blocked chats return the corresponding refusal. No call record, ring event or push is created. | B/P0 | NEW |
 | FR-CALL-08 | Drop one caller socket, reconnect before grace, then lose all connections during active and ringing calls. | A surviving or recovered socket preserves the call. Losing the last active participant ends it. Losing the ringing caller cancels it. Losing the callee preserves ringing until timeout and later calls can start. | B/P0 | NEW |
+
+### v39 Flutter call control, deadlines and teardown
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-CALL-10 | Deny outgoing and incoming media capture, then retry a video call with a mock recorder and camera. | Outgoing denial sends no invite. Answer denial declines once and shows permission guidance. A later video call acquires exactly its audio and video tracks. | F/P0 | NEW |
+| FR-CALL-11 | Simulate an offline invite, early ICE, connecting and disconnection deadlines, recovery, and ICE failure. | Failed invite clears media. Early ICE applies after the remote description. The 30-second and 12-second timers end calls at their deadlines, recovery cancels the timer, and terminal failure releases media once. | F/P0 | NEW |
+| FR-CALL-23 | End a connected test call and redial before its delayed close, then end the second call. | Each track, peer and renderer is disposed once. Queued ICE and old callbacks do not affect the next call. The call page closes, the ticker clears, and call mode is off after the second end. | F/P1 | NEW |
