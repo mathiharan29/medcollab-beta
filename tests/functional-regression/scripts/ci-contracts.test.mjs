@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { catalogCases, completeBackendSuccess, environmentContractVersion, selectBackend, statuses, suiteFiles, upstreamRef, upstreamRepository, validateResultSet } from './ci-contracts.mjs';
 import { affectedModules, affectsFlutter } from './affected-modules.mjs';
+import { masterSmokeFeature, masterSmokePassed, masterSmokeScope, selectMasterSmoke } from './master-smoke.mjs';
 
 const targetSha = 'a'.repeat(40), harnessSha = 'b'.repeat(40), fingerprint = 'c'.repeat(64);
 const cases = await catalogCases();
@@ -48,9 +49,30 @@ test('full success requires exact IDs, status, source and cleanup', () => {
   assert.equal(validateResultSet({ selected, results, targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }).PASS, catalogCounts.tier.B);
   assert(completeBackendSuccess({ scope: 'backend-all', selected, tally, cleanup, provenance }));
   assert(!completeBackendSuccess({ scope: 'backend-p0', selected, tally, cleanup, provenance }));
+  assert(!completeBackendSuccess({ scope: masterSmokeScope, selected, tally, cleanup, provenance }));
   assert.throws(() => validateResultSet({ selected, results: results.slice(1), targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }), /Missing/);
   assert.throws(() => validateResultSet({ selected, results: [...results.slice(0, -1), results[0]], targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup, provenance }), /duplicate/);
   assert.throws(() => validateResultSet({ selected, results, targetSha, harnessSha, sourceKind: 'upstream-read-only', cleanup: { status: 'ERROR' }, provenance }), /Cleanup/);
+});
+
+test('master smoke uses exact selected cases and a separate verified verdict', () => {
+  const selection = selectMasterSmoke(cases);
+  const backendIds = selection.filter((row) => row.tier === 'B').map((row) => row.id);
+  const flutterIds = selection.filter((row) => row.tier === 'F').map((row) => row.id);
+  const pass = (id) => ({ id, status: 'PASS' });
+  const backend = { scope: masterSmokeScope, feature: masterSmokeFeature, targetSha,
+    harnessSha: targetSha, result: 'PASS', verifiedBackendAll: false,
+    selectedIds: backendIds, results: backendIds.map(pass) };
+  const flutter = { feature: masterSmokeFeature, harnessSha: targetSha,
+    source: { sha: targetSha, kind: 'commit', verified: true },
+    complete: true, fullSuccess: true, cases: flutterIds.map(pass) };
+  assert.deepEqual([backendIds.length, flutterIds.length], [12, 7]);
+  assert(masterSmokePassed(cases, backend, flutter, targetSha));
+  assert(!masterSmokePassed(cases, { ...backend, verifiedBackendAll: true }, flutter, targetSha));
+  assert(!masterSmokePassed(cases, { ...backend, results: backend.results.slice(1) }, flutter, targetSha));
+  assert(!masterSmokePassed(cases, backend, { ...flutter, cases: [...flutter.cases, flutter.cases[0]] }, targetSha));
+  assert(!masterSmokePassed(cases, backend, { ...flutter, source: { ...flutter.source, sha: harnessSha } }, targetSha));
+  assert.throws(() => selectMasterSmoke(cases.filter((row) => row.id !== 'FR-CALL-01')), /FR-CALL-01/);
 });
 
 test('PR target pins the exact head and full scope; unsupported contexts fail', () => {
@@ -66,4 +88,16 @@ test('PR target pins the exact head and full scope; unsupported contexts fail', 
   assert.equal(dispatched.status, 0, dispatched.stderr);
   assert.deepEqual(JSON.parse(dispatched.stdout), { targetKind: 'commit', targetSha: harnessSha, scope: 'backend-all', targetRepository: upstreamRepository });
   for (const overrides of [{ GITHUB_REF: 'refs/tags/release' }, { GITHUB_REF: 'refs/heads/' }, { GITHUB_REF: '' }, { GITHUB_SHA: '' }, { GITHUB_SHA: 'invalid' }, { GITHUB_REPOSITORY: 'other/repo' }]) assert.notEqual(run({ ...manual, ...overrides }).status, 0);
+  const smoke = (overrides = {}) => spawnSync(process.execPath, [script, '--master-smoke'], {
+    env: { ...env, GITHUB_EVENT_NAME: 'push', GITHUB_REF: upstreamRef, GITHUB_SHA: targetSha, ...overrides },
+    encoding: 'utf8', windowsHide: true,
+  });
+  const pushed = smoke();
+  assert.equal(pushed.status, 0, pushed.stderr);
+  assert.deepEqual(JSON.parse(pushed.stdout), {
+    targetKind: 'commit', targetSha, scope: masterSmokeScope, targetRepository: upstreamRepository,
+  });
+  for (const overrides of [{ GITHUB_REF: 'refs/heads/other' }, { GITHUB_SHA: 'invalid' }, { GITHUB_REPOSITORY: 'other/repo' }]) {
+    assert.notEqual(smoke(overrides).status, 0);
+  }
 });

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadFeature } from './feature-registry.mjs';
 import { catalogCounts, catalogCountIssues } from './catalog-contract.mjs';
+import { masterSmokeFeature, masterSmokeScope, selectMasterSmoke } from './master-smoke.mjs';
 
 export const harnessRoot = resolve(fileURLToPath(new URL('../', import.meta.url)));
 export const environmentContractVersion = 1;
@@ -39,6 +40,10 @@ export function selectBackend(cases, scope, affectedModules = []) {
 }
 
 export async function selectBackendRun(cases, scope, affectedModules, feature) {
+  if (scope === masterSmokeScope) {
+    if (feature !== masterSmokeFeature) throw new Error('Incorrect master smoke selection');
+    return selectMasterSmoke(cases).filter((row) => row.tier === 'B');
+  }
   if (scope !== 'backend-feature') return selectBackend(cases, scope, affectedModules);
   const selected = (await loadFeature(feature, cases)).filter(row => row.tier === 'B');
   if (!selected.length) throw new Error(`No backend cases for ${feature}`);

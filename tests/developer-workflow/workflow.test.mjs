@@ -132,7 +132,18 @@ test('baseline catalog and workflow integration remain connected to exact candid
   const catalog = JSON.parse(await readFile(join(root, 'tests/functional-regression/catalog.json')));
   assert.equal(catalog.cases.length, catalogCounts.total);
   const workflow = await readFile(join(root, '.github/workflows/vocle-functional-regression.yml'), 'utf8');
-  assert(!workflow.includes('paths:'));
+  const triggers = workflow.split('\npermissions:')[0];
+  const [normal, push] = triggers.split('\n  push:\n');
+  assert(!normal.includes('paths:'));
+  assert.match(push, /branches: \[master\]/);
+  assert.match(push, /paths:\n/);
+  for (const job of ['detect', 'execute', 'flutter', 'summary']) {
+    const body = workflow.split(`\n  ${job}:\n`)[1].split(/\n  [a-z-]+:\n/)[0];
+    assert.match(body, /github\.event_name != 'push'/);
+  }
+  const masterSmoke = workflow.split('\n  master-smoke:\n')[1];
+  assert(masterSmoke.includes("github.event_name == 'push'"));
+  assert(!masterSmoke.includes('write-success-manifest'));
   assert(workflow.includes('tests/developer-workflow/qa.mjs'));
   assert(workflow.includes('--network none'));
   assert(workflow.includes('github.event.pull_request.head.sha || github.sha'));

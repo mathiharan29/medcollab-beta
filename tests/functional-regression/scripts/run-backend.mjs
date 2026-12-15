@@ -4,11 +4,12 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { catalogCases, harnessRoot, selectBackendRun, suiteFiles } from './ci-contracts.mjs';
+import { masterSmokeScope } from './master-smoke.mjs';
 
 const output = resolve(process.env.VOCLE_OUTPUT_DIR || join(harnessRoot, 'output'));
 const target = process.env.VOCLE_TARGET_DIR;
 const scope = process.env.VOCLE_SCOPE || 'backend-all';
-const feature = scope === 'backend-feature' ? process.env.VOCLE_FEATURE : undefined;
+const feature = ['backend-feature', masterSmokeScope].includes(scope) ? process.env.VOCLE_FEATURE : undefined;
 const affected = (process.env.VOCLE_AFFECTED_MODULES || '').split(',').filter(Boolean);
 if (!target) throw new Error('VOCLE_TARGET_DIR is required');
 const selected = await selectBackendRun(await catalogCases(), scope, affected, feature);

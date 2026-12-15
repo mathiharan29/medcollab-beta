@@ -1,5 +1,6 @@
 import { catalogCounts } from './catalog-contract.mjs';
 import { readFile } from 'node:fs/promises';
+import { masterSmokeFeature, selectMasterSmoke } from './master-smoke.mjs';
 
 export function validateFeatureRegistry(registry, cases) {
   const catalog = new Map(cases.map(row => [row.id, row]));
@@ -12,7 +13,7 @@ export function validateFeatureRegistry(registry, cases) {
   for (const feature of registry.features) {
     const { id, name, caseIds } = feature;
     if (typeof id !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) ||
-        id === 'all' || features.has(id) || typeof name !== 'string' || !name.trim()) {
+        id === 'all' || id === masterSmokeFeature || features.has(id) || typeof name !== 'string' || !name.trim()) {
       throw new Error(`Invalid or duplicate feature identifier: ${id}`);
     }
     if (!Array.isArray(caseIds) || !caseIds.length || new Set(caseIds).size !== caseIds.length) {
@@ -42,5 +43,6 @@ export function selectFeature(features, cases, feature) {
 }
 
 export async function loadFeature(feature, cases) {
+  if (feature === masterSmokeFeature) return selectMasterSmoke(cases);
   return selectFeature(validateFeatureRegistry(await readFeatureRegistry(), cases), cases, feature);
 }

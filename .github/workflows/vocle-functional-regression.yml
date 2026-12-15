@@ -5,6 +5,37 @@ on:
   pull_request:
     branches: [master]
     types: [opened, reopened, ready_for_review, synchronize]
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/vocle-functional-regression.yml'
+      - 'medcollab-backend/src/features/auth/**'
+      - 'medcollab-backend/src/features/calls/**'
+      - 'medcollab-backend/src/features/channels/**'
+      - 'medcollab-backend/src/features/message-requests/**'
+      - 'medcollab-backend/src/features/messages/**'
+      - 'medcollab-backend/src/features/notifications/**'
+      - 'medcollab-backend/src/features/spaces/**'
+      - 'medcollab-backend/src/features/support/**'
+      - 'medcollab-backend/src/features/users/**'
+      - 'medcollab-backend/src/middleware/auth.js'
+      - 'medcollab-backend/src/services/notification.service.js'
+      - 'medcollab-backend/src/socket/**'
+      - 'medcollab-backend/tests/api/push-routing.unit.mjs'
+      - 'medcollab-backend/package-lock.json'
+      - 'medcollab-app/android/app/src/main/**'
+      - 'medcollab-app/lib/core/**'
+      - 'medcollab-app/lib/features/auth/**'
+      - 'medcollab-app/lib/features/calls/**'
+      - 'medcollab-app/lib/features/messages/**'
+      - 'medcollab-app/lib/features/notifications/**'
+      - 'medcollab-app/lib/features/shell/**'
+      - 'medcollab-app/lib/features/voice_bot/**'
+      - 'medcollab-app/lib/main.dart'
+      - 'medcollab-app/pubspec.lock'
+      - 'medcollab-app/test/functional_regression/**'
+      - 'tests/functional-regression/**'
+      - 'tests/reporting/**'
 
 permissions:
   contents: read
@@ -17,6 +48,7 @@ concurrency:
 jobs:
   detect:
     name: Detect
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     outputs:
       targetKind: ${{ steps.target.outputs.targetKind }}
@@ -71,6 +103,7 @@ jobs:
 
   execute:
     name: Execute
+    if: github.event_name != 'push'
     needs: detect
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -210,6 +243,7 @@ jobs:
 
   flutter:
     name: Flutter
+    if: github.event_name != 'push'
     needs: detect
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -360,7 +394,7 @@ jobs:
   summary:
     name: Summary
     needs: [detect, execute, flutter]
-    if: always()
+    if: ${{ always() && github.event_name != 'push' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Validate supported PR or manual context
@@ -430,3 +464,110 @@ jobs:
           test "$DETECT_RESULT" = success
           test "$EXECUTE_RESULT" = success
           test "$FLUTTER_RESULT" = success
+
+  master-smoke:
+    name: Master smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'mathiharan29/medcollab-beta'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NODE_IMAGE: node:22.20.0-bookworm@sha256:915acd9e9b885ead0c620e27e37c81b74c226e0e1c8177f37a60217b6eabb0d7
+      VOCLE_FEATURE: master-smoke
+      VOCLE_SCOPE: backend-master-smoke
+      VOCLE_FEATURE_OUTPUT: ${{ runner.temp }}/vocle-master-smoke
+      VOCLE_TARGET_KIND: commit
+      VOCLE_TARGET_SHA: ${{ github.sha }}
+      VOCLE_HARNESS_SHA: ${{ github.sha }}
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - id: target
+        name: Verify exact master commit and smoke scope
+        run: |
+          set -euo pipefail
+          mkdir -p "$VOCLE_FEATURE_OUTPUT"
+          node tests/functional-regression/scripts/resolve-target.mjs --master-smoke > "$VOCLE_FEATURE_OUTPUT/target.json"
+          node tests/functional-regression/scripts/verify-target.mjs . "$VOCLE_TARGET_SHA"
+          node tests/functional-regression/scripts/validate-catalog.mjs
+          node tests/functional-regression/scripts/select-feature.mjs > "$VOCLE_FEATURE_OUTPUT/selection.json"
+          npm --prefix tests/functional-regression test
+      - name: Run smoke backend cases and push units in the isolated harness
+        run: |
+          set -euo pipefail
+          output="$VOCLE_FEATURE_OUTPUT/backend"
+          mkdir -p "$output"
+          docker pull "$NODE_IMAGE"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
+            --mount "type=bind,source=$PWD,target=/repo" --workdir /repo/medcollab-backend "$NODE_IMAGE" npm ci --ignore-scripts
+          mount_repo="type=bind,source=$PWD,target=/repo,readonly"
+          mount_output="type=bind,source=$output,target=/output"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --mount "$mount_repo" --mount "$mount_output" "$NODE_IMAGE" \
+            node /repo/tests/functional-regression/scripts/prepare-mongo.mjs /repo /output
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,exec --user "$(id -u):$(id -g)" \
+            --mount "$mount_repo" --mount "$mount_output" -e HOME=/tmp \
+            -e VOCLE_TARGET_DIR=/repo -e VOCLE_OUTPUT_DIR=/output -e VOCLE_FEATURE -e VOCLE_SCOPE -e TZ "$NODE_IMAGE" \
+            sh -ec 'node /repo/tests/functional-regression/scripts/preflight-isolation.mjs
+              node --test /repo/medcollab-backend/tests/api/push-routing.unit.mjs > /output/push-units.log
+              node /repo/tests/functional-regression/scripts/run-backend.mjs'
+      - name: Verify selected backend results and cleanup
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        env:
+          VOCLE_REQUIRE_PREFLIGHT: 'true'
+        run: |
+          set -euo pipefail
+          export VOCLE_TARGET_DIR="$PWD" VOCLE_OUTPUT_DIR="$VOCLE_FEATURE_OUTPUT/backend"
+          export VOCLE_FINGERPRINT="$(node tests/functional-regression/scripts/fingerprint.mjs)"
+          node tests/functional-regression/scripts/manifest.mjs
+      - id: smoke_flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        with:
+          channel: stable
+          flutter-version: '3.29.3'
+          cache: true
+      - name: Run smoke Flutter cases at the same commit
+        if: ${{ !cancelled() && steps.smoke_flutter.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          (cd medcollab-app && flutter pub get --enforce-lockfile)
+          node tests/functional-regression/scripts/run-feature-flutter.mjs
+      - name: Enforce smoke verdict without a full regression marker
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFile, appendFile } from 'node:fs/promises';
+          import { catalogCases } from './tests/functional-regression/scripts/ci-contracts.mjs';
+          import { masterSmokePassed } from './tests/functional-regression/scripts/master-smoke.mjs';
+          const output = process.env.VOCLE_FEATURE_OUTPUT;
+          const parts = await Promise.allSettled([
+            readFile(output + '/backend/results.json', 'utf8').then(JSON.parse),
+            readFile(output + '/flutter/report.json', 'utf8').then(JSON.parse),
+          ]);
+          const [backend, flutter] = parts.map(part => part.status === 'fulfilled' ? part.value : {});
+          const pass = masterSmokePassed(await catalogCases(), backend, flutter, process.env.VOCLE_TARGET_SHA);
+          await appendFile(process.env.GITHUB_STEP_SUMMARY,
+            '## Master smoke\n\n' +
+            'Backend ' + (backend.tally?.PASS ?? 0) + '/' + (backend.selectedIds?.length ?? 0) +
+            ', Flutter ' + (flutter.counts?.PASS ?? 0) + '/' + (flutter.planned ?? 0) +
+            '. Verdict **' + (pass ? 'PASS' : 'FAIL') + '**.\n');
+          if (!pass) process.exitCode = 1;
+          NODE
+      - id: smoke_stage
+        name: Stage sanitized smoke evidence
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        run: node tests/reporting/stage.mjs "$VOCLE_FEATURE_OUTPUT" "$RUNNER_TEMP/vocle-master-smoke-artifact"
+      - name: Upload smoke evidence
+        if: ${{ !cancelled() && steps.smoke_stage.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vocle-master-smoke-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vocle-master-smoke-artifact
+          if-no-files-found: error
+          retention-days: 90

@@ -6,11 +6,12 @@ import { join, resolve } from 'node:path';
 import { catalogCases, completeBackendSuccess, environmentContractVersion, forkRepository, harnessRoot, selectBackendRun, statuses, upstreamRef, upstreamRepository, validateResultSet } from './ci-contracts.mjs';
 import { loadFeature } from './feature-registry.mjs';
 import { hostedVoiceIds } from './device-contracts.mjs';
+import { masterSmokeScope } from './master-smoke.mjs';
 
 const output = resolve(process.env.VOCLE_OUTPUT_DIR || join(harnessRoot, 'output'));
 const target = process.env.VOCLE_TARGET_DIR;
 const scope = process.env.VOCLE_SCOPE || 'backend-all';
-const feature = scope === 'backend-feature' ? process.env.VOCLE_FEATURE : undefined;
+const feature = ['backend-feature', masterSmokeScope].includes(scope) ? process.env.VOCLE_FEATURE : undefined;
 const sourceKind = process.env.VOCLE_TARGET_KIND || 'upstream-read-only';
 const targetSha = process.env.VOCLE_TARGET_SHA;
 const harnessSha = process.env.VOCLE_HARNESS_SHA;

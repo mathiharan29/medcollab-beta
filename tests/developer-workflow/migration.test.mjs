@@ -26,7 +26,16 @@ test('workflow entry points support complete PR and manual execution with cleanu
       assert(text.includes('persist-credentials: false'));
       continue;
     }
-    assert(!/^  (push|schedule):/m.test(events));assert(!events.includes('paths:'));assert(!text.includes('pull_request_target'));
+    const isFunctional = file === 'vocle-functional-regression.yml';
+    const [normalEvents, push] = events.split('\n  push:\n');
+    assert(!/^  schedule:/m.test(events));
+    assert(!normalEvents.includes('paths:'));
+    assert(!text.includes('pull_request_target'));
+    if (isFunctional) {
+      assert.match(push, /^    branches: \[master\]\n    paths:/);
+    } else {
+      assert.equal(push, undefined);
+    }
     if(file==='vocle-feature-regression.yml'){
       assert(events.includes('workflow_dispatch:'));assert(!events.includes('pull_request:'));
       assert(text.includes('ref: ${{ github.sha }}'));assert(text.includes('persist-credentials: false'));
@@ -36,7 +45,13 @@ test('workflow entry points support complete PR and manual execution with cleanu
     if(reusable.includes(file)){assert(events.includes('workflow_call:'));assert(!events.includes('pull_request:'));assert.equal(events.includes('workflow_dispatch:'),file==='vocle-sanity.yml');}
     else if(file==='vocle-cloudinary-security.yml')assert(events.includes('workflow_dispatch:'));
     else {assert(events.includes('branches: [master]'));assert(events.includes('types: [opened, reopened, ready_for_review, synchronize]'));assert(events.includes('workflow_dispatch:'));assert(text.includes('QA_HEAD_REPOSITORY'));}
-    for(const checkout of text.split(/uses: actions\/checkout@/).slice(1)){
+    const [normalJobs, masterSmoke] = text.split('\n  master-smoke:\n');
+    if (isFunctional) {
+      assert(masterSmoke.includes('resolve-target.mjs --master-smoke'));
+      assert(masterSmoke.includes('ref: ${{ github.sha }}'));
+      assert(masterSmoke.includes('persist-credentials: false'));
+    }
+    for(const checkout of normalJobs.split(/uses: actions\/checkout@/).slice(1)){
       const config=checkout.split(/\n      - /)[0];assert(config.includes('persist-credentials: false'));assert(config.includes('github.event.pull_request.head.sha || github.sha'));
     }
     assert(!/needs_run|find-baseline|VOCLE_FORCE|status=success/.test(text));

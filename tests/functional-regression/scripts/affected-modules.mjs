@@ -4,7 +4,7 @@ import { suiteFiles } from './ci-contracts.mjs';
 
 const all = Object.keys(suiteFiles);
 const mappings = [
-  [/\/features\/auth\/|\/services\/(otp|msg91Widget)\./, ['AUTH', 'PRO', 'JRN', 'VCE', 'AST']],
+  [/\/features\/auth\/|\/services\/(otp|msg91Widget)\./, ['AUTH', 'PRO', 'JRN', 'VCE', 'AST', 'CALL']],
   [/\/features\/users\//, ['PRO', 'DISC', 'JRN', 'NDL', 'HOME', 'CALL']],
   [/\/features\/spaces\//, ['SPC', 'CH', 'HOF', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME']],
   [/\/features\/channels\//, ['CH', 'DM', 'MSG', 'THR', 'SOC', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME', 'CALL']],
@@ -12,7 +12,7 @@ const mappings = [
   [/\/features\/messages\//, ['MSG', 'THR', 'SOC', 'NOT', 'RT', 'SRCH', 'MED', 'JRN', 'NDL', 'VCE']],
   [/\/features\/media\/|\/utils\/localMediaStorage\./, ['MED', 'MSG', 'JRN', 'VCE', 'HOF']],
   [/\/features\/handoffs\//, ['HOF', 'NOT', 'SRCH', 'JRN']],
-  [/\/features\/notifications\/|\/services\/notification\./, ['NOT', 'PUSH', 'JRN']],
+  [/\/features\/notifications\/|\/services\/notification\./, ['NOT', 'PUSH', 'JRN', 'CALL']],
   [/\/features\/search\//, ['SRCH', 'JRN', 'NDL', 'VCE']],
   [/\/features\/(support|dev)\//, ['SUP']],
   [/\/features\/admin\//, ['ADM']],
