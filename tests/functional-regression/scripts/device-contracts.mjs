@@ -31,6 +31,13 @@ export const liveVoiceIds = Object.keys(deviceCases).filter(id => deviceCases[id
 export const prerecordedVoiceIds = Object.keys(deviceCases).filter(id => ['file', 'digital'].includes(deviceCases[id].audio));
 export const noiseVoiceIds = Object.keys(deviceCases).filter(id => deviceCases[id].audio === 'noise');
 export const hostedVoiceIds = [...prerecordedVoiceIds, ...noiseVoiceIds];
+export const deviceExecutionCases = Object.freeze({
+  ...deviceCases,
+  'PILOT-CALL-NOTIFICATION': {
+    file: 'call_notification_pilot_test.dart',
+    phases: ['call-notification-pilot'],
+  },
+});
 
 export function classifyDeviceDiagnostics(text) {
   const infrastructureFailure = /DeviceInfrastructureError|could not uniquely locate/.test(text);
@@ -56,6 +63,19 @@ export function activityLifecycleStates(text, packageName) {
   });
 }
 
+export function notificationShadeAction(xml, label) {
+  const matches = [...xml.matchAll(/<node\b[^>]*>/g)].map(([node]) =>
+    Object.fromEntries([...node.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])))
+    .filter(node => node.package === 'com.android.systemui' && node.text === label &&
+      node.clickable === 'true' && node.enabled === 'true');
+  assert.equal(matches.length, 1, `Expected one enabled ${label} action in Android System UI`);
+  const bounds = matches[0].bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
+  assert.ok(bounds, 'Notification shade action has no valid bounds');
+  const [left, top, right, bottom] = bounds.slice(1).map(Number);
+  assert.ok(right > left && bottom > top, 'Notification shade action is offscreen');
+  return [String(Math.floor((left + right) / 2)), String(Math.floor((top + bottom) / 2))];
+}
+
 export function emulatorOrigin(raw) {
   const url = new URL(raw);
   assert.equal(url.protocol, 'http:');
@@ -75,7 +95,7 @@ export function selectedDeviceCases(raw) {
   const ids = raw ? raw.split(',') : standardDeviceIds;
   assert.ok(ids.length > 0);
   assert.equal(new Set(ids).size, ids.length);
-  for (const id of ids) assert.ok(deviceCases[id], `Unknown device ID ${id}`);
+  for (const id of ids) assert.ok(Object.hasOwn(deviceExecutionCases, id), `Unknown device ID ${id}`);
   return ids;
 }
 

@@ -5,7 +5,7 @@ import { resolve, join, dirname } from 'node:path';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
-import { deviceCases, devicePackage, deviceSdk, emulatorSerial, selectedDeviceCases, validateRestart, classifyDeviceDiagnostics } from './device-contracts.mjs';
+import { deviceCases as catalogDeviceCases, deviceExecutionCases as deviceCases, devicePackage, deviceSdk, emulatorSerial, selectedDeviceCases, validateRestart, classifyDeviceDiagnostics } from './device-contracts.mjs';
 import { prepareDeviceWorkspace, verifyDeviceSource, verifyDeviceCleanupPath, command, hash } from './prepare-device-workspace.mjs';
 import { parseVoiceAttempts, writeVoiceResults } from './voice-audio.mjs';
 import { androidExecutionMode } from './voice-digital-proof.mjs';
@@ -381,11 +381,12 @@ try {
     [status, results.filter((row) => row.status === status).length]));
   const selectionPassed = counts.PASS === selected.length && !results.some(row => row.infrastructureError || row.cleanup?.status === 'ERROR') &&
     provenance.status === 'PASS' && cleanup.status === 'PASS';
-  const report = { context: workspace?.provenance.context || captureContext(root), execution: executionIdentity(), executionMode: androidExecutionMode(), sourceKind: 'committed-fork-archive', environmentContractVersion: 1, tier: 'D', platform: 'Android emulator', selected, planned: Object.keys(deviceCases).length,
+  const plannedIds = Object.keys(catalogDeviceCases);
+  const report = { context: workspace?.provenance.context || captureContext(root), execution: executionIdentity(), executionMode: androidExecutionMode(), sourceKind: 'committed-fork-archive', environmentContractVersion: 1, tier: 'D', platform: 'Android emulator', selected, planned: plannedIds.length,
     sourceSha: workspace?.provenance.sourceSha || null, harnessSha: workspace?.provenance.harnessSha || null,
     executed: results.filter((row) => row.executed).length, counts, cases: results, phases, provenance, cleanup,
     infrastructureErrors: results.filter((row) => row.infrastructureError).map((row) => ({ id: row.id, error: row.infrastructureError })),
-    selectionPassed, fullSuccess: selectionPassed && selected.length === Object.keys(deviceCases).length,
+    selectionPassed, fullSuccess: selectionPassed && selected.length === plannedIds.length && plannedIds.every(id => selected.includes(id)),
     providerDeliveryProven: false, iosImplemented: false, transportOutage: 'test-owned local gateway; no claim of carrier/radio delivery',
     generatedAt: new Date().toISOString() };
   await writeFile(join(directory, 'results.json'), JSON.stringify(report, null, 2));

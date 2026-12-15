@@ -132,7 +132,11 @@ Future<void> nativeStorageProbe() async {
 }
 
 Future<void> launch(WidgetTester tester,
-    {String? session, bool firebase = false, bool currentChat = false, String? entryRoute}) async {
+    {String? session,
+    bool firebase = false,
+    bool currentChat = false,
+    String? entryRoute,
+    void Function()? configureApp}) async {
   if (session != null) await installSession(session);
   // Stored-session fixtures must exist before dependencies start their initial
   // badge requests, exactly as they do before a real cold launch. Seeding after
@@ -141,6 +145,7 @@ Future<void> launch(WidgetTester tester,
   // Mirror fixture JWTs onto the DI storage handle (same encrypted prefs, but
   // logout/session asserts use deps.secureStorage explicitly).
   if (session != null) await installSession(session);
+  configureApp?.call();
   if (currentChat) {
     final f = await fixture();
     entryRoute = AppRoutes.channelPath(f['spaceId'] as String, chatId(f));

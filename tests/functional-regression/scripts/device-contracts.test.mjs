@@ -4,17 +4,34 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareDeviceWorkspace } from './prepare-device-workspace.mjs';
-import { deviceCases, emulatorOrigin, emulatorSerial, selectedDeviceCases, validateRestart, resumedActivityState, activityLifecycleStates, classifyDeviceDiagnostics } from './device-contracts.mjs';
+import { deviceCases, deviceExecutionCases, emulatorOrigin, emulatorSerial, selectedDeviceCases, validateRestart, resumedActivityState, activityLifecycleStates, classifyDeviceDiagnostics, notificationShadeAction } from './device-contracts.mjs';
 
 test('device registry matches the exact device catalog IDs, files and phases', async () => {
   const catalog = JSON.parse(await readFile(new URL('../catalog.json', import.meta.url)));
   const planned = catalog.cases.filter((row) => row.tier === 'D').map((row) => row.id).sort();
   assert.deepEqual(Object.keys(deviceCases).sort(), planned);
-  for (const [id, item] of Object.entries(deviceCases)) {
+  for (const [id, item] of Object.entries(deviceExecutionCases)) {
     const source = await readFile(new URL(`../../../medcollab-app/integration_test/functional_regression/${item.file}`, import.meta.url), 'utf8');
     assert.match(source, new RegExp(`deviceCase\\('${id}'`));
     assert.ok(item.phases.every((phase) => source.includes(`'${phase}'`)));
   }
+});
+
+test('native call notification pilot requires explicit selection', () => {
+  const pilot = 'PILOT-CALL-NOTIFICATION';
+  assert.ok(!Object.hasOwn(deviceCases, pilot));
+  assert.ok(!selectedDeviceCases().includes(pilot));
+  assert.deepEqual(selectedDeviceCases(pilot), [pilot]);
+  assert.throws(() => selectedDeviceCases('constructor'));
+});
+
+test('notification action coordinates require one visible enabled System UI control', () => {
+  const decline = '<node text="Decline" package="com.android.systemui" clickable="true" enabled="true" bounds="[2,3][12,13]"/>';
+  assert.deepEqual(notificationShadeAction(decline, 'Decline'), ['7', '8']);
+  assert.throws(() => notificationShadeAction(decline + decline, 'Decline'));
+  assert.throws(() => notificationShadeAction(decline.replace('com.android.systemui', 'com.vocle.regression'), 'Decline'));
+  assert.throws(() => notificationShadeAction(decline.replace('enabled="true"', 'enabled="false"'), 'Decline'));
+  assert.throws(() => notificationShadeAction(decline.replace('[12,13]', '[2,13]'), 'Decline'));
 });
 
 test('native output refuses to overwrite an existing run directory', async () => {

@@ -11,7 +11,7 @@ import { startBackend, stopChild } from '../src/runner.mjs';
 import { createHttp } from '../src/http.mjs';
 import { capturedOtp } from '../src/fixtures.mjs';
 import { connectSocket } from '../src/socket.mjs';
-import { deviceCases, devicePackage, emulatorSerial, resumedActivityState as resumed, activityLifecycleStates } from './device-contracts.mjs';
+import { deviceExecutionCases as deviceCases, devicePackage, emulatorSerial, resumedActivityState as resumed, activityLifecycleStates, notificationShadeAction } from './device-contracts.mjs';
 import { voiceAudioControls } from './voice-audio.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -94,6 +94,17 @@ export async function startDeviceServer({ adb, serial, caseId }) {
   };
   const foreground = () => native('shell', 'dumpsys', 'activity', 'activities');
   const activity = `${devicePackage}/com.example.medcollab_app.MainActivity`;
+  const backgroundApp = async () => {
+    await native('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+    await observe(foreground, (text) => resumed(text).length > 0 && !resumed(text).includes(devicePackage), 'native background');
+    await observe(foreground, (text) => activityLifecycleStates(text, devicePackage).includes('STOPPED'), 'test activity onStop completion');
+  };
+  const resumeApp = async () => {
+    await native('shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-f', '0x20000000', '-n', activity);
+    await observe(foreground, (text) => resumed(text).includes(devicePackage), 'native foreground');
+  };
+  const callPilot = caseId === 'PILOT-CALL-NOTIFICATION';
+  let pilotCallId;
   const voice = await voiceAudioControls(caseId, serial, () => native('shell', 'getprop', 'ro.build.fingerprint'));
   const assistant = Boolean(voice || deviceCases[caseId].transcript);
   const digital = voice?.digitalAttempts;
@@ -116,7 +127,8 @@ export async function startDeviceServer({ adb, serial, caseId }) {
   };
   try {
     mongo = await startMongo(backendRoot, join(outputRoot, 'mongo-binaries'));
-    uri = databaseUri(mongo.uri, `device_${caseId.toLowerCase().replaceAll('-', '_')}`, runId);
+    const databaseCase = callPilot ? 'call_pilot' : caseId.toLowerCase().replaceAll('-', '_');
+    uri = databaseUri(mongo.uri, `device_${databaseCase}`, runId);
     const reserved = createServer();
     const backendPort = await listen(reserved);
     await new Promise((resolve) => reserved.close(resolve));
@@ -234,7 +246,9 @@ export async function startDeviceServer({ adb, serial, caseId }) {
       senderSocket.on('handoff_acknowledged', (payload) => { if (ackListening && payload?.handoffId === handoffId) ackEvents.push(payload.handoffId); });
     }
     const voiceDms = {};
-    for (const label of assistant ? labels.filter(label => !['A', 'C', 'W'].includes(label)) : caseId === 'FR-VCE-14' ? ['B'] : []) {
+    const dmLabels = assistant ? labels.filter(label => !['A', 'C', 'W'].includes(label))
+      : caseId === 'FR-VCE-14' || callPilot ? ['B'] : [];
+    for (const label of dmLabels) {
       const consent = await request('/api/message-requests', {
         method: 'POST', token: people.A.token, body: { toUserId: people[label].userId }, expectedStatus: 201,
       });
@@ -408,14 +422,65 @@ export async function startDeviceServer({ adb, serial, caseId }) {
           case 'outage': outage = input.enabled === true; if (outage) for (const socket of sockets) socket.destroy(); answer = { enabled: outage }; break;
           case 'logout-failure': logoutFailure = input.enabled === true; answer = { enabled: logoutFailure, injectedRequests: logoutFaults }; break;
           case 'background-resume': {
-            await native('shell', 'input', 'keyevent', 'KEYCODE_HOME');
-            await observe(foreground, (text) => resumed(text).length > 0 && !resumed(text).includes(devicePackage), 'native background');
-            await observe(foreground, (text) => activityLifecycleStates(text, devicePackage).includes('STOPPED'), 'test activity onStop completion');
+            await backgroundApp();
             if (input.recoverTransport === true) outage = false;
-            await native('shell', 'am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER', '-f', '0x20000000', '-n', activity);
-            await observe(foreground, (text) => resumed(text).includes(devicePackage), 'native foreground');
+            await resumeApp();
             answer = { backgroundObserved: true, stoppedObserved: true, foregroundObserved: true, transportOutageInjection: 'local HTTP/Socket.IO gateway' }; break;
           }
+          case 'pilot-call-invite': {
+            assert.ok(callPilot);
+            if (pilotCallId) {
+              const previous = await request(`/api/calls/${pilotCallId}`, { token: people.A.token });
+              assert.equal(previous.data.call.live, false, 'Previous pilot call must finish before redial');
+            }
+            senderSocket ??= await connectSocket(backendRoot, `http://127.0.0.1:${backendPort}`, people.B.token);
+            const invitation = await senderSocket.timeout(5000).emitWithAck('call:invite', { channelId: voiceDmId, kind: 'audio' });
+            assert.equal(invitation.ok, true, 'The disposable backend accepts the eligible peer invitation');
+            assert.match(invitation.callId, /^[a-f0-9]{24}$/);
+            pilotCallId = invitation.callId;
+            answer = { callId: pilotCallId, channelId: voiceDmId, expiresAt: Date.now() + invitation.ringMs };
+            break;
+          }
+          case 'pilot-call-background':
+            assert.ok(callPilot && pilotCallId);
+            await backgroundApp();
+            answer = { backgroundObserved: true };
+            break;
+          case 'pilot-call-cancel': {
+            assert.ok(callPilot && pilotCallId);
+            const ended = await senderSocket.timeout(5000).emitWithAck('call:cancel', { callId: pilotCallId });
+            assert.equal(ended.ok, true, 'The disposable backend accepts cancellation from the caller');
+            const recorded = await request(`/api/calls/${pilotCallId}`, { token: people.A.token });
+            assert.equal(recorded.data.call.status, 'missed');
+            assert.equal(recorded.data.call.live, false);
+            answer = { callId: pilotCallId };
+            break;
+          }
+          case 'pilot-call-decline-from-shade': {
+            assert.ok(callPilot && pilotCallId);
+            const dumpPath = `/data/local/tmp/vocle-shade-${runId}.xml`;
+            await native('shell', 'cmd', 'statusbar', 'expand-notifications');
+            try {
+              await native('shell', 'uiautomator', 'dump', '--compressed', dumpPath);
+              const hierarchy = await native('shell', 'cat', dumpPath);
+              const point = notificationShadeAction(hierarchy, 'Decline');
+              await native('shell', 'input', 'tap', ...point);
+              const path = `/api/calls/${pilotCallId}`;
+              await observe(async () => (await request(path, { token: people.A.token })).data.call,
+                call => call.status === 'declined' && !call.live, 'native shade decline reaches the backend', 10000);
+              assert.equal(requests.filter(row => row.method === 'POST' && row.pathname === `${path}/decline`).length, 1);
+            } finally {
+              await native('shell', 'rm', '-f', dumpPath);
+              await native('shell', 'cmd', 'statusbar', 'collapse');
+            }
+            answer = { callId: pilotCallId };
+            break;
+          }
+          case 'pilot-call-resume':
+            assert.ok(callPilot && pilotCallId);
+            await resumeApp();
+            answer = { foregroundObserved: true };
+            break;
           case 'camera-permission': case 'notification-permission': case 'microphone-permission': {
             const permission = {
               'camera-permission': 'android.permission.CAMERA',
