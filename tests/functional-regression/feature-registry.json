@@ -116,7 +116,8 @@
         "FR-AST-12",
         "FR-AST-23",
         "FR-AST-25",
-        "FR-OFF-07"
+        "FR-OFF-07",
+        "FR-THR-07"
       ]
     },
     {
@@ -513,7 +514,9 @@
         "FR-JRN-06",
         "FR-NDL-23",
         "FR-THR-06",
-        "FR-NOT-08"
+        "FR-NOT-08",
+        "FR-NOT-07",
+        "FR-THR-07"
       ]
     },
     {

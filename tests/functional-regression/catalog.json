@@ -5813,6 +5813,40 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-NOT-07",
+      "module": "NOT",
+      "moduleName": "Notification inbox",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Mount Home and Alerts concurrently with mention, channel and handoff rows, then tap the filter pills and swipe between pages.",
+      "actions": "Mount Home and Alerts concurrently with mention, channel and handoff rows, then tap the filter pills and swipe between pages.",
+      "expected": "One shared first-page request. Each page shows its exact alert IDs. Filter selection tracks swipe and the pills have equal heights with centered labels.",
+      "sourceReference": "v39 Alerts filters and thread composer: ",
+      "catalogLine": 670,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-THR-07",
+      "module": "THR",
+      "moduleName": "Threads/Needl",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Select a member in the real thread composer, send a reply, then remove that mention before sending a second reply.",
+      "actions": "Select a member in the real thread composer, send a reply, then remove that mention before sending a second reply.",
+      "expected": "Both requests use the correct thread root. The first reply includes only the selected member ID. The second omits the deleted mention.",
+      "sourceReference": "v39 Alerts filters and thread composer: ",
+      "catalogLine": 671,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

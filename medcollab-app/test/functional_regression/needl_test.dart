@@ -18,6 +18,7 @@ import 'package:medcollab_app/core/storage/secure_storage_service.dart';
 import 'package:medcollab_app/core/storage/draft_message_service.dart';
 import 'package:medcollab_app/core/storage/bookmark_service.dart';
 import 'package:medcollab_app/core/storage/recent_items_service.dart';
+import 'package:medcollab_app/core/theme/app_colors.dart';
 import 'package:medcollab_app/features/auth/data/models/user_model.dart';
 import 'package:medcollab_app/features/auth/data/repositories/auth_repository.dart';
 import 'package:medcollab_app/features/auth/data/repositories/user_repository.dart';
@@ -25,16 +26,24 @@ import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:medcollab_app/features/auth/presentation/bloc/auth_state.dart';
 import 'package:medcollab_app/features/channels/data/repositories/channel_repository.dart';
 import 'package:medcollab_app/features/handoffs/data/repositories/handoff_repository.dart';
+import 'package:medcollab_app/features/home/data/dashboard_preferences_service.dart';
+import 'package:medcollab_app/features/home/presentation/cubit/home_dashboard_cubit.dart';
+import 'package:medcollab_app/features/home/presentation/pages/home_dashboard_page.dart';
 import 'package:medcollab_app/features/members/data/repositories/member_repository.dart';
 import 'package:medcollab_app/features/media/data/repositories/media_repository.dart';
 import 'package:medcollab_app/features/messages/data/repositories/message_repository.dart';
 import 'package:medcollab_app/features/messages/data/repositories/message_request_repository.dart';
+import 'package:medcollab_app/features/messages/data/repositories/thread_repository.dart';
 import 'package:medcollab_app/features/messages/presentation/pages/start_dm_page.dart';
 import 'package:medcollab_app/features/messages/presentation/pages/channel_chat_page.dart';
+import 'package:medcollab_app/features/messages/presentation/pages/thread_page.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/needl_manage_sheets.dart';
 import 'package:medcollab_app/features/messages_hub/presentation/pages/messages_hub_page.dart';
 import 'package:medcollab_app/features/notifications/data/repositories/notification_repository.dart';
 import 'package:medcollab_app/features/notifications/presentation/cubit/notification_badge_cubit.dart';
+import 'package:medcollab_app/features/notifications/presentation/cubit/notifications_cubit.dart';
+import 'package:medcollab_app/features/notifications/presentation/pages/notifications_page.dart';
+import 'package:medcollab_app/features/notifications/presentation/widgets/alert_card.dart';
 import 'package:medcollab_app/features/shell/presentation/cubit/nav_badges_cubit.dart';
 import 'package:medcollab_app/features/spaces/data/models/channel_model.dart';
 import 'package:medcollab_app/features/spaces/data/repositories/space_repository.dart';
@@ -190,7 +199,9 @@ void main() {
     d.draftMessageService = DraftMessageService();
     d.bookmarkService = BookmarkService();
     d.recentItemsService = RecentItemsService();
+    d.dashboardPreferencesService = DashboardPreferencesService();
     d.messageRepository = MessageRepository(apiClient: api);
+    d.threadRepository = ThreadRepository(apiClient: api);
     d.mediaRepository = MediaRepository(apiClient: api);
     d.notificationBadgeCubit = NotificationBadgeCubit(
         repository: d.notificationRepository, socketClient: socket);
@@ -202,6 +213,7 @@ void main() {
   });
   setUp(() {
     SharedFetch.invalidateAll();
+    AppDependencies.instance.notificationRepository.serverChanged();
     transport.calls.clear();
     transport.handler = null;
     transport.dms = [
@@ -364,6 +376,135 @@ void main() {
     await expectLater(
         channels.getChannelById('g1'), throwsA(isA<AppException>()));
   });
+  testWidgets('FR-NOT-07 Home and Alerts share a fetch and filters track the page',
+      (t) async {
+    final pending = Completer<ResponseBody>();
+    final requests = <RequestOptions>[];
+    const fixtures = [
+      ('alert-mention', 'mention', {'channelId': 'mention-dm'}),
+      ('alert-channel', 'new_message', {'spaceId': 'space', 'channelId': 'group'}),
+      ('alert-handoff', 'handoff_received', {'handoffId': 'handoff'}),
+    ];
+    transport.handler = (options) {
+      if (options.path.endsWith('/notifications') &&
+          options.queryParameters['limit'] == 50) {
+        requests.add(options);
+        return pending.future;
+      }
+      return null;
+    };
+    await mount(t, const Row(children: [
+      Expanded(child: HomeDashboardPage()),
+      Expanded(child: NotificationsPage()),
+    ]));
+    expect(requests, hasLength(1));
+    pending.complete(reply({
+      'notifications': [
+        for (final (id, type, metadata) in fixtures)
+          {'_id': id, 'type': type, 'title': id, 'body': 'Synthetic', 'metadata': metadata},
+      ],
+      'unreadCount': fixtures.length,
+    }));
+    await t.pumpAndSettle();
+    expect(t.element(find.byType(RefreshIndicator).first)
+        .read<HomeDashboardCubit>().state.isLoading, isFalse);
+
+    final pages = find.byKey(const Key('alerts-filter-pages'));
+    final alerts = t.element(pages).read<NotificationsCubit>();
+    Finder pill(NotificationFilter filter) =>
+        find.byKey(Key('alerts-filter-${filter.name}'));
+    Finder surface(NotificationFilter filter) =>
+        find.descendant(of: pill(filter), matching: find.byType(Material));
+    void expectPage(NotificationFilter filter, List<String> ids) {
+      final list = find.byKey(PageStorageKey('alerts-${filter.name}'));
+      final cards = find.descendant(of: list, matching: find.byType(AlertCard));
+      expect(t.widgetList<AlertCard>(cards).map((card) => card.notification.id),
+          unorderedEquals(ids));
+      expect(alerts.state.filter, filter);
+      expect(t.widget<Material>(surface(filter)).color, AppColors.actionFill);
+    }
+
+    const filters = [
+      NotificationFilter.all, NotificationFilter.mentions,
+      NotificationFilter.channels, NotificationFilter.handoffs,
+    ];
+    for (final filter in filters) {
+      final label = find.descendant(of: pill(filter), matching: find.byType(Text));
+      expect(t.getSize(surface(filter)).height, 34);
+      expect(t.getCenter(label).dy, closeTo(t.getCenter(surface(filter)).dy, 0.5));
+    }
+    final ids = fixtures.map((item) => item.$1).toList();
+    for (final (index, filter) in filters.indexed) {
+      await t.tap(surface(filter));
+      await t.pumpAndSettle();
+      expectPage(filter, index == 0 ? ids : [ids[index - 1]]);
+    }
+    await t.fling(pages, const Offset(470, 0), 1000);
+    await t.pumpAndSettle();
+    expectPage(NotificationFilter.channels, [ids[1]]);
+    expect(requests, hasLength(1));
+  });
+
+  testWidgets('FR-THR-07 the reply composer sends only still-selected mention IDs',
+      (t) async {
+    const channel = 'thread-channel';
+    const root = 'thread-root';
+    const path = '/channels/$channel/messages/$root';
+    final posts = <RequestOptions>[];
+    Map<String, dynamic> message(String id, String sender, String text) => {
+      '_id': id, 'channelId': channel, 'senderId': user(sender), 'type': 'text',
+      'content': {'text': text}, 'createdAt': '2026-12-01T10:00:00Z',
+    };
+    transport.handler = (options) {
+      if (options.path.endsWith('$path/thread') && options.method == 'GET') {
+        return reply({'rootMessage': message(root, 'C', 'Synthetic thread root'),
+          'replies': [], 'hasMore': false});
+      }
+      if (options.path.endsWith('/reply') && options.method == 'POST') {
+        posts.add(options);
+        final text = (options.data as Map)['content']['text'] as String;
+        return reply({'message': {
+          ...message('reply-${posts.length}', 'A', text), 'threadId': root,
+        }}, status: 201);
+      }
+      return null;
+    };
+    await mount(t, const ThreadPage(channelId: channel, rootMessageId: root));
+    await t.pumpAndSettle();
+    expect(find.text('Synthetic thread root'), findsOneWidget);
+    final input = find.byType(TextField);
+    final suggestions = find.byKey(const Key('mention-suggestions'));
+    final doctor = find.descendant(of: suggestions, matching: find.text('Doctor B'));
+    Future<void> pickDoctor() async {
+      await t.enterText(input, '@Doctor B');
+      await t.pumpAndSettle();
+      await t.tap(doctor);
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text.trim(), '@Doctor B');
+    }
+
+    final send = find.byIcon(Icons.send_rounded);
+    await pickDoctor();
+    await t.tap(send);
+    await t.pumpAndSettle();
+    expect(posts, hasLength(1));
+    expect(posts.single.path, endsWith('$path/reply'));
+    expect(posts.single.data, {
+      'type': 'text', 'content': {'text': '@Doctor B'}, 'mentions': ['B'],
+    });
+    expect(t.widget<TextField>(input).controller!.text, isEmpty);
+    await pickDoctor();
+    await t.enterText(input, 'Second reply after removing the mention');
+    await t.pumpAndSettle();
+    await t.tap(send);
+    await t.pumpAndSettle();
+    expect(posts, hasLength(2));
+    expect(posts.last.path, endsWith('$path/reply'));
+    expect(posts.last.data, {
+      'type': 'text', 'content': {'text': 'Second reply after removing the mention'},
+    });
+  });
+
   testWidgets('FR-NDL-36 Needl tab excludes pair notes and space channels',
       (t) async {
     transport.dms = [

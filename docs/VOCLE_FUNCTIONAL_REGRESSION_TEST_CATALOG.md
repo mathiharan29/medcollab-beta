@@ -662,3 +662,10 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | ID | Actions | Expected result | Tier/priority | Classification |
 |---|---|---|---|---|
 | FR-MSG-14 | Forward synthetic text, photo, document and audio across two normal chats, replay each key, and try removed or inaccessible sources. | One durable copy per key and target. Original author, source IDs, captions and authorized media bytes survive forwarding again. Forwarded audio appears in normal chat. Unavailable sources do not produce a copy. | B/P1 | NEW |
+
+### v39 Alerts filters and thread composer
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-NOT-07 | Mount Home and Alerts concurrently with mention, channel and handoff rows, then tap the filter pills and swipe between pages. | One shared first-page request. Each page shows its exact alert IDs. Filter selection tracks swipe and the pills have equal heights with centered labels. | F/P1 | NEW |
+| FR-THR-07 | Select a member in the real thread composer, send a reply, then remove that mention before sending a second reply. | Both requests use the correct thread root. The first reply includes only the selected member ID. The second omits the deleted mention. | F/P1 | NEW |
