@@ -6068,6 +6068,40 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-CALL-02",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "F",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Open eligible and ineligible chat headers, start video and audio, and drive remote-track, connected, mute, camera, flip, speaker and back interactions.",
+      "actions": "Open eligible and ineligible chat headers, start video and audio, and drive remote-track, connected, mute, camera, flip, speaker and back interactions.",
+      "expected": "Only an eligible one-to-one chat offers both call buttons. The video call rings the correct peer once, exposes independently controlled tracks and remote video, advances elapsed time and blocks Back. Audio has no video controls.",
+      "sourceReference": "v39 call controls and session boundaries: ",
+      "catalogLine": 715,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-CALL-09",
+      "module": "CALL",
+      "moduleName": "Voice/video calls",
+      "tier": "B",
+      "priority": "P0",
+      "coverage": "NEW",
+      "fixtureProfile": "C",
+      "title": "Read synthetic session state, check ordinary account and role boundaries, relay signaling at the documented size limit and decline via REST.",
+      "actions": "Read synthetic session state, check ordinary account and role boundaries, relay signaling at the documented size limit and decline via REST.",
+      "expected": "Participants observe matching live state. Invalid credentials, inaccessible calls and wrong-role actions are refused. The boundary payload is delivered once and the oversized one is refused. REST decline ends the call once.",
+      "sourceReference": "v39 call controls and session boundaries: ",
+      "catalogLine": 716,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

@@ -707,3 +707,10 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-CALL-10 | Deny outgoing and incoming media capture, then retry a video call with a mock recorder and camera. | Outgoing denial sends no invite. Answer denial declines once and shows permission guidance. A later video call acquires exactly its audio and video tracks. | F/P0 | NEW |
 | FR-CALL-11 | Simulate an offline invite, early ICE, connecting and disconnection deadlines, recovery, and ICE failure. | Failed invite clears media. Early ICE applies after the remote description. The 30-second and 12-second timers end calls at their deadlines, recovery cancels the timer, and terminal failure releases media once. | F/P0 | NEW |
 | FR-CALL-23 | End a connected test call and redial before its delayed close, then end the second call. | Each track, peer and renderer is disposed once. Queued ICE and old callbacks do not affect the next call. The call page closes, the ticker clears, and call mode is off after the second end. | F/P1 | NEW |
+
+### v39 call controls and session boundaries
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-CALL-02 | Open eligible and ineligible chat headers, start video and audio, and drive remote-track, connected, mute, camera, flip, speaker and back interactions. | Only an eligible one-to-one chat offers both call buttons. The video call rings the correct peer once, exposes independently controlled tracks and remote video, advances elapsed time and blocks Back. Audio has no video controls. | F/P0 | NEW |
+| FR-CALL-09 | Read synthetic session state, check ordinary account and role boundaries, relay signaling at the documented size limit and decline via REST. | Participants observe matching live state. Invalid credentials, inaccessible calls and wrong-role actions are refused. The boundary payload is delivered once and the oversized one is refused. REST decline ends the call once. | B/P0 | NEW |

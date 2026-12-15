@@ -1,12 +1,29 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medcollab_app/core/di/app_dependencies.dart';
 import 'package:medcollab_app/core/network/api_client.dart';
 import 'package:medcollab_app/core/network/api_response.dart';
+import 'package:medcollab_app/core/presence/presence_cubit.dart';
+import 'package:medcollab_app/core/storage/draft_message_service.dart';
 import 'package:medcollab_app/core/storage/secure_storage_service.dart';
+import 'package:medcollab_app/features/auth/data/models/user_model.dart';
+import 'package:medcollab_app/features/auth/data/repositories/auth_repository.dart';
+import 'package:medcollab_app/features/auth/data/repositories/user_repository.dart';
+import 'package:medcollab_app/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:medcollab_app/features/auth/presentation/bloc/auth_state.dart';
 import 'package:medcollab_app/features/calls/call_controller.dart';
 import 'package:medcollab_app/features/calls/call_page.dart';
+import 'package:medcollab_app/features/channels/data/repositories/channel_repository.dart';
+import 'package:medcollab_app/features/media/data/repositories/media_repository.dart';
+import 'package:medcollab_app/features/members/data/repositories/member_repository.dart';
+import 'package:medcollab_app/features/messages/presentation/pages/channel_chat_page.dart';
+import 'package:medcollab_app/features/notifications/data/repositories/notification_repository.dart';
+import 'package:medcollab_app/features/notifications/presentation/cubit/notification_badge_cubit.dart';
+import 'package:medcollab_app/features/spaces/data/models/channel_model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes/chat_fakes.dart';
 
@@ -18,6 +35,9 @@ const _callerId = 'B';
 
 class _CallApi extends ApiClient {
   _CallApi() : super(storage: SecureStorageService());
+  final responses = <String, Map<String, dynamic>>{
+    '/api/calls/ice-servers': {'iceServers': <Map<String, dynamic>>[]},
+  };
 
   @override
   Future<ApiResponse<T>> get<T>(
@@ -26,12 +46,26 @@ class _CallApi extends ApiClient {
     T Function(Map<String, dynamic>)? parser,
     Options? options,
   }) async {
-    expect(path, '/api/calls/ice-servers');
+    final data = responses[path];
+    if (data == null) throw StateError('Unexpected call-test GET $path');
     return ApiResponse(
-        success: true,
-        message: 'Synthetic ICE discovery',
-        data: parser!({'iceServers': <Map<String, dynamic>>[]}));
+        success: true, message: 'Synthetic call response', data: parser!(data));
   }
+}
+
+class _SignedIn extends AuthBloc {
+  _SignedIn(_CallApi api, _CallSocket socket)
+      : super(
+          authRepository: AuthRepository(
+              apiClient: api,
+              storage: SecureStorageService(),
+              socketClient: socket),
+          userRepository: UserRepository(apiClient: api),
+        );
+
+  @override
+  AuthState get state =>
+      const AuthState(user: UserModel(id: 'A', name: 'Doctor A'));
 }
 
 class _CallSocket extends FakeSocketClient {
@@ -65,6 +99,7 @@ class _CallHarness {
   final WidgetTester t;
   final CallController controller = CallController.instance;
   final _CallSocket socket = _CallSocket();
+  final _CallApi api = _CallApi();
   final navigator = GlobalKey<NavigatorState>();
   final rtc = <MethodCall>[];
   final windows = <MethodCall>[];
@@ -90,7 +125,8 @@ class _CallHarness {
       .where((call) => call.method == method)
       .map((call) => call.arguments as Map<Object?, Object?>);
 
-  Future<void> mount() async {
+  Future<void> mount({Widget? home}) async {
+    events('FlutterWebRTC.Event');
     messenger.setMockMethodCallHandler(_rtc, (call) async {
       rtc.add(call);
       final arguments = call.arguments as Map?;
@@ -125,6 +161,8 @@ class _CallHarness {
           return {'type': 'answer', 'sdp': 'synthetic answer'};
         case 'createOffer':
           return {'type': 'offer', 'sdp': 'synthetic offer'};
+        case 'mediaStreamTrackSwitchCamera':
+          return true;
         case 'initialize':
         case 'setRemoteDescription':
         case 'setLocalDescription':
@@ -162,12 +200,9 @@ class _CallHarness {
     });
     await t.pumpWidget(MaterialApp(
         navigatorKey: navigator,
-        home: const Scaffold(body: Text('Test call host'))));
+        home: home ?? const Scaffold(body: Text('Test call host'))));
     controller.attach(
-        socket: socket,
-        api: _CallApi(),
-        navigator: navigator,
-        myUserId: () => 'A');
+        socket: socket, api: api, navigator: navigator, myUserId: () => 'A');
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   }
 
@@ -204,15 +239,42 @@ class _CallHarness {
 
   Future<DateTime> ice(String state) async {
     final time = t.binding.clock.now();
+    await _peerEvent({'event': 'iceConnectionState', 'state': state});
+    return time;
+  }
+
+  Future<void> showRemoteVideo() async {
+    final track = _track('remote-camera', 'video');
+    await _peerEvent({
+      'event': 'onTrack',
+      'track': track,
+      'streams': [
+        {
+          'streamId': 'remote-stream',
+          'ownerTag': 'peer-$peers',
+          'audioTracks': [],
+          'videoTracks': [track],
+        }
+      ],
+      'receiver': {
+        'receiverId': 'remote-receiver',
+        'track': track,
+        'rtpParameters': {
+          'encodings': [],
+          'headerExtensions': [],
+          'codecs': [],
+          'rtcp': {'reducedSize': true},
+        },
+      },
+    });
+  }
+
+  Future<void> _peerEvent(Map<String, Object> data) async {
     await messenger.handlePlatformMessage(
         'FlutterWebRTC/peerConnectionEventpeer-$peers',
-        const StandardMethodCodec().encodeSuccessEnvelope({
-          'event': 'iceConnectionState',
-          'state': state,
-        }),
+        const StandardMethodCodec().encodeSuccessEnvelope(data),
         (_) {});
     await t.pump();
-    return time;
   }
 
   Future<void> advanceTo(DateTime time) =>
@@ -220,6 +282,160 @@ class _CallHarness {
 }
 
 void main() {
+  testWidgets(
+      'FR-CALL-02 an eligible chat opens video and controls real mock tracks',
+      (tester) async {
+    final h = _CallHarness(tester);
+    SharedPreferences.setMockInitialValues({});
+    const a = {'_id': 'A', 'name': 'Doctor A'};
+    const b = {'_id': _callerId, 'name': _peerName};
+    const c = {'_id': 'C', 'name': 'Doctor C'};
+    Map<String, dynamic> channel(String id) => {
+          '_id': id,
+          'name': id,
+          'type': 'direct',
+          'isNeedl': id == 'needl',
+          'members': [a, if (id != 'notes') b, if (id == 'needl') c],
+          if (id != 'notes') 'peer': b,
+        };
+    for (final id in ['notes', 'needl', _channelId]) {
+      h.api.responses['/api/channels/$id/members'] = {
+        'members': channel(id)['members']
+      };
+      h.api.responses['/api/channels/$id'] = {
+        'channel': channel(id),
+        'pinnedMessages': []
+      };
+    }
+    final auth = _SignedIn(h.api, h.socket);
+    final presence = PresenceCubit(socketClient: h.socket);
+    final notificationRepo = NotificationRepository(apiClient: h.api);
+    final badge = NotificationBadgeCubit(
+        repository: notificationRepo, socketClient: h.socket);
+    final deps = AppDependencies.instance;
+    deps.authBloc = auth;
+    deps.socketClient = h.socket;
+    deps.channelRepository = ChannelRepository(apiClient: h.api);
+    deps.memberRepository = MemberRepository(apiClient: h.api);
+    deps.messageRepository = FakeMessageRepository();
+    deps.mediaRepository = MediaRepository(apiClient: h.api);
+    deps.notificationRepository = notificationRepo;
+    deps.notificationBadgeCubit = badge;
+    deps.draftMessageService = DraftMessageService();
+    final selected = ValueNotifier('notes');
+    const recorder = MethodChannel('com.llfbandit.record/messages');
+    h.messenger.setMockMethodCallHandler(recorder, (call) async {
+      if (call.method == 'create') {
+        final id = (call.arguments as Map)['recorderId'];
+        h.events('com.llfbandit.record/events/$id');
+      }
+      return null;
+    });
+    addTearDown(() async {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      h.messenger.setMockMethodCallHandler(recorder, null);
+      selected.dispose();
+      await badge.close();
+      await presence.close();
+      await auth.close();
+    });
+    await h.mount(
+        home: MultiBlocProvider(
+      providers: [
+        BlocProvider<AuthBloc>.value(value: auth),
+        BlocProvider<PresenceCubit>.value(value: presence),
+      ],
+      child: ValueListenableBuilder<String>(
+        valueListenable: selected,
+        builder: (_, id, __) => ChannelChatPage(
+          key: ValueKey(id),
+          channelId: id,
+          channel: ChannelModel.fromJson(channel(id)),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Finder button(String key) => find.byKey(Key('call-$key'));
+    final video = button('video'), audio = button('voice');
+    expect(video, findsNothing);
+    expect(audio, findsNothing);
+    selected.value = 'needl';
+    await tester.pumpAndSettle();
+    expect(video, findsNothing);
+    expect(audio, findsNothing);
+    selected.value = _channelId;
+    await tester.pumpAndSettle();
+    expect(video, findsOneWidget);
+    expect(audio, findsOneWidget);
+    await tester.tap(video);
+    await tester.tap(video);
+    await tester.pumpAndSettle();
+    final invites = h.socket.calls.where((call) => call.$1 == 'call:invite');
+    expect(invites.map((call) => call.$2), [
+      {'channelId': _channelId, 'kind': 'video'}
+    ]);
+    expect(tester.widget<Text>(button('peer-name')).data, _peerName);
+    expect(h.controller.session!.peerId, _callerId);
+    expect(h.controller.session!.speakerOn, isTrue);
+    h.acceptOutgoing();
+    await tester.pumpAndSettle();
+    await h.showRemoteVideo();
+    await h.ice('connected');
+    expect(button('remote-video'), findsOneWidget);
+    expect(h.controller.remoteRenderer!.srcObject!.id, 'remote-stream');
+    expect(tester.widget<Text>(button('status')).data, '0:00');
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 1050)));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<Text>(button('status')).data, '0:01');
+
+    final stream = h.controller.localRenderer!.srcObject!;
+    final mic = stream.getAudioTracks().single;
+    final camera = stream.getVideoTracks().single;
+    await tester.tap(button('mute'));
+    await tester.pumpAndSettle();
+    expect([mic.enabled, camera.enabled], [false, true]);
+    await tester.tap(button('camera'));
+    await tester.pumpAndSettle();
+    expect([mic.enabled, camera.enabled], [false, false]);
+    expect(button('local-video'), findsNothing);
+    await tester.tap(button('flip'));
+    await tester.pumpAndSettle();
+    expect(h.controller.session!.frontCamera, isFalse);
+    expect(
+        h
+            .requests('mediaStreamTrackSwitchCamera')
+            .map((call) => call['trackId']),
+        [camera.id]);
+    await tester.tap(button('speaker'));
+    await tester.pumpAndSettle();
+    expect(h.controller.session!.speakerOn, isFalse);
+    await tester.tap(button('mute'));
+    await tester.tap(button('camera'));
+    await tester.tap(button('speaker'));
+    await tester.pumpAndSettle();
+    expect([mic.enabled, camera.enabled], [true, true]);
+    expect(h.requests('enableSpeakerphone').map((call) => call['enable']),
+        [true, false, true]);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(CallPage), findsOneWidget);
+    await tester.tap(button('hangup'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    h.socket.invitation = {'ok': true, 'callId': 'audio-call'};
+    await tester.tap(audio);
+    await tester.pumpAndSettle();
+    expect(button('camera'), findsNothing);
+    expect(button('flip'), findsNothing);
+    expect(h.socket.calls.where((call) => call.$1 == 'call:invite').last.$2,
+        {'channelId': _channelId, 'kind': 'audio'});
+    await tester.tap(button('hangup'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
       'FR-CALL-10 denied media sends no invite or accept and permits retry',
       (tester) async {

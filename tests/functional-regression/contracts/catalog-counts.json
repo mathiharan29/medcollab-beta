@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "total": 347,
+  "total": 349,
   "tier": {
-    "B": 205,
-    "F": 120,
+    "B": 206,
+    "F": 121,
     "D": 22
   },
   "coverage": {
     "EXISTING": 48,
-    "NEW": 299
+    "NEW": 301
   },
   "priority": {
-    "P0": 179,
+    "P0": 181,
     "P1": 157,
     "P2": 11
   },
@@ -44,6 +44,6 @@
     "ADM": 2,
     "AST": 45,
     "VCE": 18,
-    "CALL": 11
+    "CALL": 13
   }
 }

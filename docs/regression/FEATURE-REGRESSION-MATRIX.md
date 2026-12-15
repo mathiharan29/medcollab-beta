@@ -10,7 +10,7 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Authentication and sessions (`authentication`) | 20 | 5 | 0 | 4 | 29 |
 | Profiles and preferences (`profile`) | 11 | 3 | 0 | 0 | 14 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
-| Direct messaging and consent (`direct-messaging`) | 31 | 10 | 0 | 1 | 42 |
+| Direct messaging and consent (`direct-messaging`) | 31 | 11 | 0 | 1 | 43 |
 | Group and channel messaging (`group-messaging`) | 36 | 4 | 0 | 0 | 40 |
 | Voice messaging (`voice-messaging`) | 6 | 14 | 0 | 1 | 21 |
 | Voice assistant (`voice-assistant`) | 2 | 31 | 0 | 1 | 34 |
@@ -28,12 +28,12 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Navigation and home (`navigation`) | 0 | 17 | 0 | 5 | 22 |
 | Offline and recovery (`offline-recovery`) | 8 | 18 | 0 | 3 | 29 |
 | Saved items and sharing links (`saved-and-shared`) | 2 | 9 | 0 | 1 | 12 |
-| Realtime and availability (`realtime`) | 25 | 10 | 0 | 1 | 36 |
+| Realtime and availability (`realtime`) | 26 | 10 | 0 | 1 | 37 |
 | Support and platform operations (`support-and-ops`) | 8 | 1 | 0 | 0 | 9 |
-| Access and privacy (`access-and-privacy`) | 48 | 3 | 0 | 1 | 52 |
-| Video Calling (`video-calling`) | 8 | 3 | 0 | 0 | 11 |
+| Access and privacy (`access-and-privacy`) | 49 | 3 | 0 | 1 | 53 |
+| Video Calling (`video-calling`) | 9 | 4 | 0 | 0 | 13 |
 
-The catalog has **347 unique cases** and **645 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **349 unique cases** and **650 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -390,3 +390,5 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | video-calling | `FR-CALL-10` | Deny outgoing and incoming media capture, then retry a video call with a mock recorder and camera. | Flutter | [call_controller_test.dart](../../medcollab-app/test/functional_regression/call_controller_test.dart) |
 | realtime, video-calling | `FR-CALL-11` | Simulate an offline invite, early ICE, connecting and disconnection deadlines, recovery, and ICE failure. | Flutter | [call_controller_test.dart](../../medcollab-app/test/functional_regression/call_controller_test.dart) |
 | video-calling | `FR-CALL-23` | End a connected test call and redial before its delayed close, then end the second call. | Flutter | [call_controller_test.dart](../../medcollab-app/test/functional_regression/call_controller_test.dart) |
+| direct-messaging, video-calling | `FR-CALL-02` | Open eligible and ineligible chat headers, start video and audio, and drive remote-track, connected, mute, camera, flip, speaker and back interactions. | Flutter | [call_controller_test.dart](../../medcollab-app/test/functional_regression/call_controller_test.dart) |
+| realtime, access-and-privacy, video-calling | `FR-CALL-09` | Read synthetic session state, check ordinary account and role boundaries, relay signaling at the documented size limit and decline via REST. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |

@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runModule } from '../src/module-runner.mjs';
 import { connectSocket, waitFor } from '../src/socket.mjs';
+import { backendRoot } from '../src/config.mjs';
+import { backendRequire } from '../src/db.mjs';
 
 const ringMs = 3000;
 const control = (socket, event, body) => socket.timeout(5000).emitWithAck(`call:${event}`, body);
@@ -417,6 +419,72 @@ const cases = [{
       assert.equal((await read(final)).live, false);
       const allCalls = await rows(db, 'calls', (id) => ({ channelId: id(channel) }));
       assert.deepEqual(allCalls.map((item) => item.status), ['ended', 'missed', 'missed', 'missed']);
+    });
+  },
+}, {
+  id: 'FR-CALL-09', module: 'CALL',
+  run: async (context) => {
+    const { db, request, restartBackend, origin } = context;
+    await restartBackend({ CALL_RING_MS: String(ringMs) });
+    await withPeers(context, ['A', 'B', 'C'], async ([a, b, unrelated]) => {
+      const channel = await createDm(request, a, b);
+      const callId = await invite(a, b, channel, 'video');
+      const path = `/api/calls/${callId}`;
+      const read = async (who) => (await request(path, { token: who.token })).data.call;
+      assert.deepEqual(await read(a), await read(b));
+      assert.deepEqual([(await read(b)).status, (await read(b)).live], ['ringing', true]);
+      await request('/api/calls/not-a-call-id', { token: a.token, expectedStatus: 400 });
+      await request(path, { token: unrelated.token, expectedStatus: 404 });
+      await request(path, { expectedStatus: 401 });
+      const require = backendRequire(backendRoot);
+      const expired = require('jsonwebtoken').sign({ userId: a.userId },
+        'synthetic-access-secret-00000000000000000000000000000001', { expiresIn: -1 });
+      await request(path, { token: expired, expectedStatus: 401 });
+      const rejected = require('socket.io-client').io(origin, {
+        auth: { token: expired }, autoConnect: false, reconnection: false, transports: ['websocket'],
+      });
+      try {
+        const failure = waitFor(rejected, 'connect_error');
+        rejected.connect();
+        assert.match((await failure).message, /authentication failed/i);
+        assert.equal(rejected.connected, false);
+      } finally {
+        rejected.disconnect();
+      }
+
+      const wrongRole = await control(a.socket, 'accept', { callId });
+      assert.deepEqual([wrongRole.ok, wrongRole.code], [false, 'forbidden']);
+      const other = await control(unrelated.socket, 'accept', { callId });
+      assert.deepEqual([other.ok, other.code], [false, 'forbidden']);
+      await request(`${path}/decline`, { method: 'POST', token: unrelated.token, expectedStatus: 403 });
+      const signalAt = (size) => {
+        const data = { description: { type: 'offer', sdp: '' } };
+        data.description.sdp = 's'.repeat(size - Buffer.byteLength(JSON.stringify(data)));
+        assert.equal(Buffer.byteLength(JSON.stringify(data)), size);
+        return data;
+      };
+      const limit = 65536;
+      const valid = signalAt(limit);
+      const [ack, seen] = await Promise.all([
+        control(a.socket, 'signal', { callId, data: valid }),
+        waitFor(b.socket, 'call:signal', matching(callId)),
+      ]);
+      assert.equal(ack.ok, true);
+      assert.deepEqual(seen, { callId, from: a.userId, data: valid });
+      const oversized = await control(a.socket, 'signal', { callId, data: signalAt(limit + 1) });
+      assert.deepEqual([oversized.ok, oversized.code], [false, 'bad_request']);
+      const [declined, ended] = await Promise.all([
+        request(`${path}/decline`, { method: 'POST', token: b.token }),
+        waitFor(a.socket, 'call:ended', matching(callId)),
+      ]);
+      assert.equal(declined.data.call.status, 'declined');
+      assert.equal(ended.reason, 'declined');
+      assert.equal((await read(a)).live, false);
+      assert.equal((await read(b)).live, false);
+      assert.equal(eventsFor(b, 'signal', callId).length, 1);
+      assert.equal(eventsFor(unrelated, 'signal', callId).length, 0);
+      assert.equal(eventsFor(a, 'ended', callId).length, 1);
+      assert.equal((await rows(db, 'calls', (id) => ({ channelId: id(channel) }))).length, 1);
     });
   },
 }, {
