@@ -8,31 +8,31 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Feature | Backend cases | Flutter cases | Security cases | Android cases | Total unique cases |
 |---|---:|---:|---:|---:|---:|
 | Authentication and sessions (`authentication`) | 19 | 5 | 0 | 4 | 28 |
-| Profiles and preferences (`profile`) | 10 | 1 | 0 | 0 | 11 |
+| Profiles and preferences (`profile`) | 11 | 1 | 0 | 0 | 12 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
 | Direct messaging and consent (`direct-messaging`) | 27 | 7 | 0 | 1 | 35 |
-| Group and channel messaging (`group-messaging`) | 35 | 2 | 0 | 0 | 37 |
-| Voice messaging (`voice-messaging`) | 5 | 12 | 0 | 1 | 18 |
+| Group and channel messaging (`group-messaging`) | 36 | 2 | 0 | 0 | 38 |
+| Voice messaging (`voice-messaging`) | 6 | 12 | 0 | 1 | 19 |
 | Voice assistant (`voice-assistant`) | 2 | 30 | 0 | 1 | 33 |
 | Voice Assistant — Live Audio (`voice-assistant-live-audio`) | 0 | 0 | 0 | 3 | 3 |
 | Voice Assistant — Prerecorded File Recognition (`voice-assistant-prerecorded`) | 0 | 0 | 0 | 6 | 6 |
 | Voice Assistant — Noise & Reliability (`voice-assistant-noise`) | 0 | 0 | 0 | 2 | 2 |
 | Handoffs (`handoff`) | 24 | 15 | 0 | 2 | 41 |
 | Handoff Voice (`handoff-voice`) | 3 | 11 | 0 | 1 | 15 |
-| Needl (`needl`) | 47 | 33 | 0 | 0 | 80 |
+| Needl (`needl`) | 48 | 33 | 0 | 0 | 81 |
 | Threads and message actions (`message-actions`) | 28 | 5 | 0 | 0 | 33 |
-| Media sharing (`media-sharing`) | 15 | 5 | 0 | 1 | 21 |
-| Notifications (`notifications`) | 21 | 2 | 0 | 3 | 26 |
-| Workspaces and invitations (`workspaces`) | 22 | 1 | 0 | 1 | 24 |
+| Media sharing (`media-sharing`) | 17 | 5 | 0 | 1 | 23 |
+| Notifications (`notifications`) | 22 | 2 | 0 | 3 | 27 |
+| Workspaces and invitations (`workspaces`) | 23 | 1 | 0 | 1 | 25 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
 | Navigation and home (`navigation`) | 0 | 16 | 0 | 5 | 21 |
 | Offline and recovery (`offline-recovery`) | 8 | 16 | 0 | 3 | 27 |
-| Saved items and sharing links (`saved-and-shared`) | 1 | 8 | 0 | 1 | 10 |
-| Realtime and availability (`realtime`) | 18 | 9 | 0 | 1 | 28 |
-| Support and platform operations (`support-and-ops`) | 6 | 1 | 0 | 0 | 7 |
+| Saved items and sharing links (`saved-and-shared`) | 2 | 8 | 0 | 1 | 11 |
+| Realtime and availability (`realtime`) | 19 | 9 | 0 | 1 | 29 |
+| Support and platform operations (`support-and-ops`) | 7 | 1 | 0 | 0 | 8 |
 | Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
 
-The catalog has **316 unique cases** and **586 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **322 unique cases** and **597 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -358,3 +358,9 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | voice-assistant | `FR-AST-43` | Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command | Flutter | [voice_bot_cubit_test.dart](../../medcollab-app/test/functional_regression/voice_bot_cubit_test.dart) |
 | voice-assistant | `FR-AST-44` | Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm | Flutter | [voice_bot_cubit_test.dart](../../medcollab-app/test/functional_regression/voice_bot_cubit_test.dart) |
 | authentication, navigation | `FR-NAV-07` | Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token | Flutter | [auth_refresh_test.dart](../../medcollab-app/test/functional_regression/auth_refresh_test.dart) |
+| voice-messaging, realtime | `FR-VCE-17` | Play a voice note as its sender, an outsider, and its recipient with receipts off and on | Backend | [voice.mjs](../../tests/functional-regression/suites/voice.mjs) |
+| needl, media-sharing | `FR-NDL-56` | Set and remove a Needl group photo as a member | Backend | [needl.mjs](../../tests/functional-regression/suites/needl.mjs) |
+| media-sharing, workspaces | `FR-SPC-07` | Set and clear a community photo using admin and member accounts | Backend | [spaces.mjs](../../tests/functional-regression/suites/spaces.mjs) |
+| profile, saved-and-shared | `FR-HOME-04` | Pin a mix of chats and spaces, hit the cap, unpin and sign in again | Backend | [home.mjs](../../tests/functional-regression/suites/home.mjs) |
+| group-messaging, notifications | `FR-THR-06` | Mention one colleague in a thread reply and reopen the thread | Backend | [threads.mjs](../../tests/functional-regression/suites/threads.mjs) |
+| support-and-ops | `FR-SUP-06` | Report the same synthetic crash twice, with another account and after UTC midnight | Backend | [support.mjs](../../tests/functional-regression/suites/support.mjs) |

@@ -136,6 +136,39 @@ const cases = [{
       });
     } finally { listener.disconnect(); }
   },
+}, {
+  id: 'FR-THR-06', module: 'THR',
+  run: async ({ identity, request, db, origin }) => {
+    const { people: { A: a, B: b, C: c }, channelId } = await spaceFixture(identity, request, 'Synthetic Mention Thread', ['A', 'B', 'C']);
+    const path = '/api/channels/' + channelId + '/messages';
+    const root = (await request(path, {
+      method: 'POST', token: a.token, body: { content: { text: 'Synthetic mention root' } }, expectedStatus: 201,
+    })).data.message;
+    const recipient = await connectSocket(null, origin, b.token);
+    try {
+      const text = 'Synthetic thread mention for B';
+      const mention = waitFor(recipient, 'new_notification', row => row.type === 'mention' && row.body === text);
+      const { message } = (await request(path + '/' + root._id + '/reply', {
+        method: 'POST', token: a.token, body: { content: { text }, mentions: [b.userId] }, expectedStatus: 201,
+      })).data;
+      assert.equal(message.threadId, root._id);
+      assert.deepEqual(message.mentions.map(String), [b.userId]);
+      assert.equal((await mention).referenceId, message._id);
+      const { rootMessage, replies } = (await request(path + '/' + root._id + '/thread', { token: b.token })).data;
+      assert.equal(rootMessage.replyCount, 1);
+      assert.deepEqual(replies.map(row => row._id), [message._id]);
+      assert.deepEqual(replies[0].mentions.map(String), [b.userId]);
+      await db(async connection => {
+        const oid = (id) => new connection.base.Types.ObjectId(id);
+        const stored = await connection.collection('messages').findOne({ _id: oid(message._id) });
+        assert.equal(String(stored.threadId), root._id);
+        assert.deepEqual(stored.mentions.map(String), [b.userId]);
+        const alerts = await connection.collection('notifications').find({ referenceId: oid(message._id), type: 'mention' }).toArray();
+        assert.deepEqual(alerts.map(row => String(row.userId)), [b.userId]);
+        assert.ok(!alerts.some(row => String(row.userId) === a.userId || String(row.userId) === c.userId));
+      });
+    } finally { recipient.disconnect(); }
+  },
 }];
 
 for (const item of cases) await runModule(`threads-${item.id.slice(-2).toLowerCase()}`, [item]);

@@ -16,7 +16,7 @@ const modules = [
   ['RT', 'Realtime/presence', 'N'], ['SRCH', 'Global search', 'C'],
   ['SUP', 'Support/developer tools', 'U'], ['NAV', 'Startup/navigation/lifecycle', 'F0'],
   ['OFF', 'Composer/offline state', 'F0'], ['SAVE', 'Saved/recent items', 'F0'],
-  ['HOME', 'Home/dashboard', 'F0'], ['LINK', 'Forwarding/invites/deep links', 'F0'],
+  ['HOME', 'Home/dashboard', 'C'], ['LINK', 'Forwarding/invites/deep links', 'F0'],
   ['RUN', 'Runtime/error recovery', 'U'], ['JRN', 'Cross-feature journeys', 'U'], ['NDL', 'Needl group conversations', 'C'],
   ['VCE', 'Needl Voice', 'C'], ['ADM', 'Platform operations', 'U'], ['AST', 'Voice assistant', 'U'],
 ];

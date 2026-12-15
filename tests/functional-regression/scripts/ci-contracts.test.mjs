@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { catalogCases, completeBackendSuccess, environmentContractVersion, selectBackend, statuses, upstreamRef, upstreamRepository, validateResultSet } from './ci-contracts.mjs';
+import { catalogCases, completeBackendSuccess, environmentContractVersion, selectBackend, statuses, suiteFiles, upstreamRef, upstreamRepository, validateResultSet } from './ci-contracts.mjs';
 import { affectedModules, affectsFlutter } from './affected-modules.mjs';
 
 const targetSha = 'a'.repeat(40), harnessSha = 'b'.repeat(40), fingerprint = 'c'.repeat(64);
@@ -27,8 +27,9 @@ test('catalog selection keeps every backend ID and all retained sanity cases', (
 
 test('fork changes select mapped modules; unknown shared changes select all', () => {
   assert.deepEqual(affectedModules(['medcollab-backend/src/features/handoffs/handoff.controller.js']), ['NOT', 'SRCH', 'HOF', 'JRN']);
-  assert.equal(affectedModules(['medcollab-backend/src/middleware/auth.js']).length, 23);
-  assert.equal(affectedModules(['tests/functional-regression/suites/handoffs.mjs']).length, 23);
+  assert.deepEqual(affectedModules(['medcollab-backend/src/middleware/auth.js']), Object.keys(suiteFiles));
+  assert.deepEqual(affectedModules(['tests/functional-regression/suites/handoffs.mjs']), Object.keys(suiteFiles));
+  assert(affectedModules(['medcollab-backend/src/features/users/user.controller.js']).includes('HOME'));
 });
 
 test('Flutter lane runs for client and reporter changes, and unknown diffs', () => {

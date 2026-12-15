@@ -12,7 +12,7 @@ export const forkRepository = 'mathiharan29/medcollab-beta';
 export const suiteFiles = Object.freeze({
   AUTH: 'auth', PRO: 'profile', DISC: 'discovery', SPC: 'spaces', CH: 'channels', REQ: 'requests', DM: 'conversations',
   MSG: 'messages', THR: 'threads', SOC: 'social', NOT: 'notifications', PUSH: 'push-contracts', RT: 'realtime', SRCH: 'search',
-  HOF: 'handoffs', MED: 'media', SUP: 'support', RUN: 'runtime', JRN: 'journeys', NDL: 'needl', ADM: 'admin', AST: 'assistant', VCE: 'voice',
+  HOME: 'home', HOF: 'handoffs', MED: 'media', SUP: 'support', RUN: 'runtime', JRN: 'journeys', NDL: 'needl', ADM: 'admin', AST: 'assistant', VCE: 'voice',
 });
 export const statuses = Object.freeze(['PASS', 'FAIL', 'ERROR', 'BLOCKED', 'NEEDS_DECISION', 'SKIP']);
 

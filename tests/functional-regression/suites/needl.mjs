@@ -1005,6 +1005,49 @@ const cases = [
       }
     },
   },
+  {
+    id: "FR-NDL-56",
+    run: async (context) => {
+      const f = await fixture(context);
+      const { A: a, B: b, D: outsider } = f.people;
+      const photo = "https://res.cloudinary.com/demo/image/upload/v1/medcollab/avatars/u/needl.jpg";
+      const personalPhoto = "https://res.cloudinary.com/demo/image/upload/v1/medcollab/avatars/u/doctor.jpg";
+      await context.request("/api/users/me", { method: "PUT", token: b.token, body: { avatarUrl: personalPhoto } });
+      const group = await f.create();
+      const consent = (await context.request("/api/message-requests", {
+        method: "POST", token: a.token, body: { toUserId: b.userId }, expectedStatus: 201,
+      })).data.request;
+      await context.request("/api/message-requests/" + consent.id + "/accept", { method: "POST", token: b.token });
+      const dm = (await context.request("/api/channels/dm", {
+        method: "POST", token: a.token, body: { userId: b.userId },
+      })).data.channel;
+      const update = (channel, person, avatarUrl, expectedStatus = 200) => context.request("/api/channels/" + channel, {
+        method: "PUT", token: person.token, body: { avatarUrl }, expectedStatus,
+      });
+      const detail = async () =>
+        (await context.request("/api/channels/" + group._id, { token: a.token })).data.channel;
+      const photoMessages = async () => (await rows(context, group._id))
+        .filter(row => row.type === "system" && /group photo/.test(row.content?.text || ""));
+      assert.equal((await detail()).avatarUrl ?? null, null);
+      await update(group._id, outsider, photo, 403);
+      await update(group._id, b, "https://synthetic.invalid/photo.jpg", 400);
+      await update(dm._id, a, photo, 400);
+      assert.equal((await detail()).avatarUrl ?? null, null);
+      assert.deepEqual(await photoMessages(), []);
+      assert.equal((await update(group._id, b, photo)).data.channel.avatarUrl, photo);
+      assert.equal((await detail()).avatarUrl, photo);
+      const { channels } = (await context.request("/api/channels/dm", { token: a.token })).data;
+      assert.equal(channels.find(row => row._id === group._id).avatarUrl, photo);
+      assert.equal((await update(group._id, b, null)).data.channel.avatarUrl, null);
+      assert.equal((await detail()).avatarUrl ?? null, null);
+      const activity = await photoMessages();
+      assert.equal(activity.length, 2);
+      assert.match(activity[0].content.text, /changed the group photo/);
+      assert.match(activity[1].content.text, /removed the group photo/);
+      assert.deepEqual(activity.map(row => String(row.senderId)), [b.userId, b.userId]);
+      assert.equal((await context.request("/api/users/me", { token: b.token })).data.user.avatarUrl, personalPhoto);
+    },
+  },
 ];
 for (const test of cases)
   await runModule("needl-" + test.id.slice(-2), [{ ...test, module: "NDL" }]);

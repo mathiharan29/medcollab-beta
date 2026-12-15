@@ -626,3 +626,14 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-AST-43 | Enter message commands with greeting openers and split names, then try the unsupported conversational opener before an open-chat command | Both message proposals target the exact doctor with the intended text. The unsupported chat phrasing produces no action and no command executes without confirmation. | F/P1 | NEW |
 | FR-AST-44 | Enter a similar-sounding unknown name, dismiss, repeat, explicitly select the suggested doctor, then confirm | An unmatched proposal offers suggestions without a guessed choice. Cancellation does nothing. Selection restores the exact target and message, and only confirmation sends it once. | F/P0 | NEW |
 | FR-NAV-07 | Check expiry boundaries and submit a protected GET with an expired stored access token and a usable refresh token | Expiry at 30 seconds or closer qualifies for renewal. The protected request uses the refreshed token on its first attempt, and that token is stored. Malformed tokens skip the proactive check. | F/P0 | NEW |
+
+### v39 messaging, workspace and diagnostics additions
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-VCE-17 | Play a voice note as its sender, an outsider, and its recipient with receipts off and on | The recipient's first valid play stores one timestamp, marks the direct message read and emits one update. Repeat plays preserve the timestamp. A text message cannot be marked played. | B/P1 | NEW |
+| FR-NDL-56 | Set and remove a Needl group photo as a member | The group photo is shown on list and detail and each successful change records one matching activity. An outsider, an untrusted URL and a one-to-one chat cannot change it. The member's own photo is unchanged. | B/P1 | NEW |
+| FR-SPC-07 | Set and clear a community photo using admin and member accounts | A new space has no group photo even when its member has an avatar. Only the admin can set a trusted photo or clear it. Failed writes preserve prior state. | B/P1 | NEW |
+| FR-HOME-04 | Pin a mix of chats and spaces, hit the cap, unpin and sign in again | Pin order is newest first. Re-pinning moves the same ID without duplication. A foreign, malformed or eleventh pin is refused. The second session sees the persisted nine pins and the other account has no pins. | B/P1 | NEW |
+| FR-THR-06 | Mention one colleague in a thread reply and reopen the thread | One reply retains the mentioned ID and its root increments once. Exactly one mention notification references the reply and goes to the intended recipient. | B/P1 | NEW |
+| FR-SUP-06 | Report the same synthetic crash twice, with another account and after UTC midnight | The report count increments for the same account, fingerprint and UTC day. Another account or day gets an independent report. Reject anonymous and missing-message calls, cap stored fields and enforce the 30-day retention index. | B/P0 | NEW |

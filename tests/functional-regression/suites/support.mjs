@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runModule } from '../src/module-runner.mjs';
 import { createHttp } from '../src/http.mjs';
@@ -102,6 +102,43 @@ const cases = [{
       }
     } finally { await stopChild(backend?.child); await rm(runtime, { recursive: true, force: true }); }
     assert.equal(notifications.status, 200, 'Dev notification seeding must create three valid inbox records');
+  },
+}, {
+  id: 'FR-SUP-06', module: 'SUP', fakeClock: true,
+  run: async ({ identity, request, db, inbox }) => {
+    const setClock = (step, iso) => writeFile(join(inbox, 'clock-0' + step + '.json'), JSON.stringify({ iso }));
+    await setClock(1, '2026-12-14T23:59:50.000Z');
+    const [a, b] = await Promise.all([identity('A'), identity('B')]);
+    const path = '/api/support/crash';
+    const body = { message: 'Synthetic report: ' + 'M'.repeat(520), stack: '#0 synthetic\n'.repeat(500),
+      screen: '/synthetic', platform: 'android', appVersion: '1.0.0+39' };
+    const report = async (token, content, expectedStatus = 200) =>
+      (await request(path, { method: 'POST', token, body: content, expectedStatus })).data;
+    await report(null, body, 401);
+    await report(a.token, {}, 400);
+    const first = await report(a.token, body);
+    assert.equal(first.count, 1);
+    assert.deepEqual(await report(a.token, body), { ...first, count: 2 });
+    const otherUser = await report(b.token, body);
+    assert.equal(otherUser.count, 1);
+    await setClock(2, '2026-12-15T00:00:01.000Z');
+    const nextDay = await report(a.token, body);
+    assert.equal(nextDay.count, 1);
+    assert.equal(new Set([first.id, otherUser.id, nextDay.id]).size, 3);
+    await db(async connection => {
+      const crashes = connection.collection('clientcrashes');
+      const stored = await crashes.find({}).toArray();
+      assert.deepEqual(stored.map(row => [String(row.userId), row.day, row.count]).sort(), [
+        [a.userId, '2026-12-14', 2], [a.userId, '2026-12-15', 1], [b.userId, '2026-12-14', 1],
+      ].sort());
+      for (const row of stored) {
+        assert.equal(row.message.length, 500);
+        assert.equal(row.stack.length, 4000);
+        assert.equal(row.screen, '/synthetic');
+      }
+      const ttl = (await crashes.indexes()).find(index => index.key.createdAt === 1);
+      assert.equal(ttl.expireAfterSeconds, 2592000);
+    });
   },
 }];
 

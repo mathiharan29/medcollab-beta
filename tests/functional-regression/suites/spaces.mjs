@@ -242,6 +242,37 @@ const cases = [{
       assert.equal(stored.members.find((member) => String(member.userId) === b.userId)?.role, 'member');
     });
   },
+}, {
+  id: 'FR-SPC-07', module: 'SPC',
+  run: async ({ identity, request }) => {
+    const [admin, member] = await Promise.all([identity('A'), identity('B')]);
+    const photo = 'https://res.cloudinary.com/demo/image/upload/v1/medcollab/avatars/u/community.jpg';
+    const peerPhoto = 'https://res.cloudinary.com/demo/image/upload/v1/medcollab/avatars/u/member.jpg';
+    const trusted = (person, avatarUrl) => request('/api/users/me', {
+      method: 'PUT', token: person.token, body: { avatarUrl },
+    });
+    await trusted(member, peerPhoto);
+    const { space } = (await request('/api/spaces', {
+      method: 'POST', token: admin.token, body: { name: 'Synthetic Community Photo', type: 'department' }, expectedStatus: 201,
+    })).data;
+    await request('/api/spaces/join', { method: 'POST', token: member.token, body: { inviteCode: space.inviteCode } });
+    const path = '/api/spaces/' + space._id;
+    const inspect = async () => (await request(path, { token: member.token })).data.space.avatarUrl ?? null;
+    const update = (person, avatarUrl, expectedStatus = 200) => request(path, {
+      method: 'PUT', token: person.token, body: { avatarUrl }, expectedStatus,
+    });
+    assert.equal(await inspect(), null);
+    await update(member, photo, 403);
+    await update(admin, 'https://synthetic.invalid/evidence.jpg', 400);
+    assert.equal(await inspect(), null);
+    assert.equal((await update(admin, photo)).data.space.avatarUrl, photo);
+    assert.equal(await inspect(), photo);
+    await update(member, null, 403);
+    assert.equal(await inspect(), photo);
+    await update(admin, null);
+    assert.equal(await inspect(), null);
+    assert.equal((await request('/api/users/me', { token: member.token })).data.user.avatarUrl, peerPhoto);
+  },
 }];
 
 // Membership and room state must be independent for each lifecycle case.

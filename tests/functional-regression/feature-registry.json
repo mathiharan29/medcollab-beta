@@ -49,7 +49,8 @@
         "FR-SPC-05",
         "FR-PUSH-02",
         "FR-PUSH-03",
-        "FR-RT-03"
+        "FR-RT-03",
+        "FR-HOME-04"
       ]
     },
     {
@@ -154,7 +155,8 @@
         "FR-NDL-23",
         "FR-NDL-26",
         "FR-NDL-54",
-        "FR-NDL-55"
+        "FR-NDL-55",
+        "FR-THR-06"
       ]
     },
     {
@@ -178,7 +180,8 @@
         "FR-VCE-13",
         "FR-VCE-14",
         "FR-VCE-15",
-        "FR-VCE-16"
+        "FR-VCE-16",
+        "FR-VCE-17"
       ]
     },
     {
@@ -397,7 +400,8 @@
         "FR-AST-12",
         "FR-AST-13",
         "FR-AST-23",
-        "FR-VCE-16"
+        "FR-VCE-16",
+        "FR-NDL-56"
       ]
     },
     {
@@ -463,7 +467,9 @@
         "FR-VCE-10",
         "FR-HOF-14",
         "FR-HOF-15",
-        "FR-HOF-23"
+        "FR-HOF-23",
+        "FR-NDL-56",
+        "FR-SPC-07"
       ]
     },
     {
@@ -495,7 +501,8 @@
         "FR-LINK-03",
         "FR-JRN-03",
         "FR-JRN-06",
-        "FR-NDL-23"
+        "FR-NDL-23",
+        "FR-THR-06"
       ]
     },
     {
@@ -525,7 +532,8 @@
         "FR-HOME-03",
         "FR-LINK-04",
         "FR-JRN-01",
-        "FR-JRN-04"
+        "FR-JRN-04",
+        "FR-SPC-07"
       ]
     },
     {
@@ -621,7 +629,8 @@
         "FR-LINK-01",
         "FR-LINK-02",
         "FR-LINK-03",
-        "FR-LINK-04"
+        "FR-LINK-04",
+        "FR-HOME-04"
       ]
     },
     {
@@ -655,7 +664,8 @@
         "FR-VCE-12",
         "FR-VCE-15",
         "FR-HOF-14",
-        "FR-HOF-16"
+        "FR-HOF-16",
+        "FR-VCE-17"
       ]
     },
     {
@@ -668,7 +678,8 @@
         "FR-SUP-03",
         "FR-SUP-04",
         "FR-ADM-01",
-        "FR-ADM-02"
+        "FR-ADM-02",
+        "FR-SUP-06"
       ]
     },
     {

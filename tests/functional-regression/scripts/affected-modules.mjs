@@ -5,9 +5,9 @@ import { suiteFiles } from './ci-contracts.mjs';
 const all = Object.keys(suiteFiles);
 const mappings = [
   [/\/features\/auth\/|\/services\/(otp|msg91Widget)\./, ['AUTH', 'PRO', 'JRN', 'VCE', 'AST']],
-  [/\/features\/users\//, ['PRO', 'DISC', 'JRN', 'NDL']],
-  [/\/features\/spaces\//, ['SPC', 'CH', 'HOF', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST']],
-  [/\/features\/channels\//, ['CH', 'DM', 'MSG', 'THR', 'SOC', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST']],
+  [/\/features\/users\//, ['PRO', 'DISC', 'JRN', 'NDL', 'HOME']],
+  [/\/features\/spaces\//, ['SPC', 'CH', 'HOF', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME']],
+  [/\/features\/channels\//, ['CH', 'DM', 'MSG', 'THR', 'SOC', 'RT', 'SRCH', 'JRN', 'NDL', 'VCE', 'AST', 'HOME']],
   [/\/features\/message-requests\//, ['REQ', 'DM', 'NOT', 'JRN', 'NDL']],
   [/\/features\/messages\//, ['MSG', 'THR', 'SOC', 'NOT', 'RT', 'SRCH', 'MED', 'JRN', 'NDL', 'VCE']],
   [/\/features\/media\/|\/utils\/localMediaStorage\./, ['MED', 'MSG', 'JRN', 'VCE', 'HOF']],

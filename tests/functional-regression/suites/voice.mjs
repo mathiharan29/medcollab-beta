@@ -157,4 +157,56 @@ await runModule('voice', [{
     assert.equal(unavailable.transcript ?? null, null);
     assert.equal(unavailable.mediaUrl, voice.url);
   },
+}, {
+  id: 'FR-VCE-17', module: 'VCE',
+  run: async (context) => {
+    const { request, db, origin } = context;
+    const { a, b, outsider, dm } = await conversations(context, ['A', 'B', 'C', 'D']);
+    const media = await uploadVoice(request, a.token, 'played-receipt.wav', 'message', syntheticWav());
+    const create = (body) => request(history(dm), { method: 'POST', token: a.token, body, expectedStatus: 201 });
+    const { message } = (await create({ type: 'audio', content: { mediaUrl: media.url, mimeType: media.mimeType, durationMs: 1000 } })).data;
+    const { message: text } = (await create({ content: { text: 'Synthetic non-audio control' } })).data;
+    const play = (person, id = message._id, expectedStatus = 200) => request(history(dm) + '/' + id + '/played', {
+      method: 'POST', token: person.token, expectedStatus,
+    });
+    const prefs = (enabled) => request('/api/users/me', {
+      method: 'PUT', token: b.token, body: { notifications: { readReceiptsEnabled: enabled } },
+    });
+    const sender = await connectSocket(null, origin, a.token);
+    const updates = [];
+    sender.on('message_updated', (event) => {
+      if (event.messageId === message._id && Array.isArray(event.playedBy)) updates.push(event.playedBy);
+    });
+    try {
+      await join(sender, dm);
+      assert.deepEqual((await play(a)).data.playedBy, []);
+      await play(outsider, message._id, 403);
+      await play(b, text._id, 400);
+      await prefs(false);
+      assert.deepEqual((await play(b)).data.playedBy, []);
+      const before = (await request(history(dm), { token: a.token })).data.messages.find(row => row._id === message._id);
+      assert.deepEqual(before.playedBy || [], []);
+      assert.ok(!(before.readBy || []).some(row => String(row.userId?._id || row.userId) === b.userId));
+
+      await prefs(true);
+      const event = waitFor(sender, 'message_updated', item => item.messageId === message._id && item.playedBy?.length === 1);
+      const played = (await play(b)).data.playedBy;
+      assert.equal(played.length, 1);
+      assert.equal(String(played[0].userId), b.userId);
+      assert.ok(Number.isFinite(Date.parse(played[0].playedAt)));
+      assert.deepEqual((await event).playedBy, played);
+      assert.deepEqual((await play(b)).data.playedBy, played);
+      await join(sender, dm);
+      assert.deepEqual(updates, [played]);
+
+      const visible = (await request(history(dm), { token: a.token })).data.messages.find(row => row._id === message._id);
+      assert.deepEqual(visible.playedBy, played);
+      assert.ok(visible.readBy.some(row => String(row.userId?._id || row.userId) === b.userId));
+      await db(async connection => {
+        const stored = await connection.collection('messages').findOne({ _id: new connection.base.Types.ObjectId(message._id) });
+        assert.deepEqual(stored.playedBy.map(row => [String(row.userId), row.playedAt.toISOString()]),
+          [[b.userId, played[0].playedAt]]);
+      });
+    } finally { sender.disconnect(); }
+  },
 }]);
