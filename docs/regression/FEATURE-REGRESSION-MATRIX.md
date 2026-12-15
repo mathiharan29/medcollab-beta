@@ -8,31 +8,31 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Feature | Backend cases | Flutter cases | Security cases | Android cases | Total unique cases |
 |---|---:|---:|---:|---:|---:|
 | Authentication and sessions (`authentication`) | 19 | 5 | 0 | 4 | 28 |
-| Profiles and preferences (`profile`) | 11 | 1 | 0 | 0 | 12 |
+| Profiles and preferences (`profile`) | 11 | 3 | 0 | 0 | 14 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
-| Direct messaging and consent (`direct-messaging`) | 27 | 7 | 0 | 1 | 35 |
+| Direct messaging and consent (`direct-messaging`) | 27 | 8 | 0 | 1 | 36 |
 | Group and channel messaging (`group-messaging`) | 36 | 2 | 0 | 0 | 38 |
-| Voice messaging (`voice-messaging`) | 6 | 12 | 0 | 1 | 19 |
-| Voice assistant (`voice-assistant`) | 2 | 30 | 0 | 1 | 33 |
+| Voice messaging (`voice-messaging`) | 6 | 14 | 0 | 1 | 21 |
+| Voice assistant (`voice-assistant`) | 2 | 31 | 0 | 1 | 34 |
 | Voice Assistant — Live Audio (`voice-assistant-live-audio`) | 0 | 0 | 0 | 3 | 3 |
 | Voice Assistant — Prerecorded File Recognition (`voice-assistant-prerecorded`) | 0 | 0 | 0 | 6 | 6 |
 | Voice Assistant — Noise & Reliability (`voice-assistant-noise`) | 0 | 0 | 0 | 2 | 2 |
 | Handoffs (`handoff`) | 24 | 15 | 0 | 2 | 41 |
 | Handoff Voice (`handoff-voice`) | 3 | 11 | 0 | 1 | 15 |
 | Needl (`needl`) | 48 | 33 | 0 | 0 | 81 |
-| Threads and message actions (`message-actions`) | 28 | 5 | 0 | 0 | 33 |
+| Threads and message actions (`message-actions`) | 28 | 6 | 0 | 0 | 34 |
 | Media sharing (`media-sharing`) | 17 | 5 | 0 | 1 | 23 |
-| Notifications (`notifications`) | 22 | 2 | 0 | 3 | 27 |
+| Notifications (`notifications`) | 22 | 3 | 0 | 3 | 28 |
 | Workspaces and invitations (`workspaces`) | 23 | 1 | 0 | 1 | 25 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
 | Navigation and home (`navigation`) | 0 | 16 | 0 | 5 | 21 |
-| Offline and recovery (`offline-recovery`) | 8 | 16 | 0 | 3 | 27 |
-| Saved items and sharing links (`saved-and-shared`) | 2 | 8 | 0 | 1 | 11 |
+| Offline and recovery (`offline-recovery`) | 8 | 17 | 0 | 3 | 28 |
+| Saved items and sharing links (`saved-and-shared`) | 2 | 9 | 0 | 1 | 12 |
 | Realtime and availability (`realtime`) | 19 | 9 | 0 | 1 | 29 |
 | Support and platform operations (`support-and-ops`) | 7 | 1 | 0 | 0 | 8 |
 | Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
 
-The catalog has **322 unique cases** and **597 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **328 unique cases** and **607 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -364,3 +364,9 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | profile, saved-and-shared | `FR-HOME-04` | Pin a mix of chats and spaces, hit the cap, unpin and sign in again | Backend | [home.mjs](../../tests/functional-regression/suites/home.mjs) |
 | group-messaging, notifications | `FR-THR-06` | Mention one colleague in a thread reply and reopen the thread | Backend | [threads.mjs](../../tests/functional-regression/suites/threads.mjs) |
 | support-and-ops | `FR-SUP-06` | Report the same synthetic crash twice, with another account and after UTC midnight | Backend | [support.mjs](../../tests/functional-regression/suites/support.mjs) |
+| profile | `FR-PRO-06` | Cycle chat palette choices in light and dark and load a saved legacy wallpaper | Flutter | [v39_workspace_preferences_test.dart](../../medcollab-app/test/functional_regression/v39_workspace_preferences_test.dart) |
+| direct-messaging, offline-recovery | `FR-OFF-07` | Queue overlapping transcript warm requests with delayed repository responses | Flutter | [v39_workspace_preferences_test.dart](../../medcollab-app/test/functional_regression/v39_workspace_preferences_test.dart) |
+| profile, saved-and-shared | `FR-HOME-05` | Pin a row from its menu with a delayed response, then retry and unpin | Flutter | [v39_workspace_preferences_test.dart](../../medcollab-app/test/functional_regression/v39_workspace_preferences_test.dart) |
+| notifications | `FR-NOT-08` | Reconcile unread conversation history with timestamps at the freshness boundary | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |
+| voice-messaging, voice-assistant | `FR-AST-46` | Save two speech locales and invoke recognition and file transcription | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |
+| voice-messaging, message-actions | `FR-VCE-18` | Play a synthetic voice bubble and apply receipt updates to sender and recipient views | Flutter | [v39_audio_surface_test.dart](../../medcollab-app/test/functional_regression/v39_audio_surface_test.dart) |

@@ -637,3 +637,14 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-HOME-04 | Pin a mix of chats and spaces, hit the cap, unpin and sign in again | Pin order is newest first. Re-pinning moves the same ID without duplication. A foreign, malformed or eleventh pin is refused. The second session sees the persisted nine pins and the other account has no pins. | B/P1 | NEW |
 | FR-THR-06 | Mention one colleague in a thread reply and reopen the thread | One reply retains the mentioned ID and its root increments once. Exactly one mention notification references the reply and goes to the intended recipient. | B/P1 | NEW |
 | FR-SUP-06 | Report the same synthetic crash twice, with another account and after UTC midnight | The report count increments for the same account, fingerprint and UTC day. Another account or day gets an independent report. Reject anonymous and missing-message calls, cap stored fields and enforce the 30-day retention index. | B/P0 | NEW |
+
+### v39 read receipts, preferences and notification reconciliation
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-PRO-06 | Cycle chat palette choices in light and dark and load a saved legacy wallpaper | Accent tokens follow the palette and default Vocle teal is restored. The removed wallpaper falls back to Clinical and a saved override affects only its chat. | F/P2 | NEW |
+| FR-OFF-07 | Queue overlapping transcript warm requests with delayed repository responses | No prefetch starts before the initial delay. The queue runs at most two requests at a time, skips duplicate and already fresh chats, and caches the correct transcript for each ID. | F/P1 | NEW |
+| FR-HOME-05 | Pin a row from its menu with a delayed response, then retry and unpin | Order updates immediately. A failed update restores the prior list. A retry uses the server's returned order and unpin removes the rank without disturbing remaining order. | F/P1 | NEW |
+| FR-NOT-08 | Reconcile unread conversation history with timestamps at the freshness boundary | Older and boundary read entries are pruned. Fresh and server-unread entries survive reconciliation. Explicit clearing drops entries and cancels matching Android notification tags. | F/P1 | NEW |
+| FR-AST-46 | Save two speech locales and invoke recognition and file transcription | The primary locale and ordered languages survive reloading and are sent to the platform bridge for both operations. Empty or invalid selections fall back to the default. | F/P1 | NEW |
+| FR-VCE-18 | Play a synthetic voice bubble and apply receipt updates to sender and recipient views | Playback calls the receipt callback once. The sender receives one Played indicator after the update and the recipient view shows none, including on repeated updates. | F/P1 | NEW |
