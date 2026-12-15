@@ -77,11 +77,31 @@ void main() {
     const ids = ['dm', 'needl', 'channel', 'group', 'second-dm'];
     ChannelModel chat(String id) =>
         ChannelModel(id: id, name: id, lastMessage: LastMessagePreview(messageId: 'latest-$id'));
-    final first = prefetcher.warm(ids.take(3).map(chat));
-    await tester.pump(const Duration(milliseconds: 1199));
+    expect(prefetcher.startDelay, const Duration(milliseconds: 1200));
+    final scheduled = <Duration>[];
+    final schedulingBeganAt = DateTime.now();
+    // The queue subtracts elapsed wall-clock time before starting a timer.
+    // Observe its timer deadline in the widget test's fake clock.
+    final (first, second) = runZoned(
+      () => (prefetcher.warm(ids.take(3).map(chat)),
+        prefetcher.warm([chat('needl'), ...ids.skip(3).map(chat)])),
+      zoneSpecification: ZoneSpecification(createTimer: (self, parent, zone, duration, callback) {
+        scheduled.add(duration);
+        return parent.createTimer(zone, duration, callback);
+      }),
+    );
+    final elapsedWhileScheduling = DateTime.now().difference(schedulingBeganAt);
+    expect(scheduled, hasLength(2));
+    for (final delay in scheduled) {
+      expect(delay, greaterThan(Duration.zero));
+      expect(delay, greaterThanOrEqualTo(prefetcher.startDelay - elapsedWhileScheduling));
+      expect(delay, lessThanOrEqualTo(prefetcher.startDelay));
+    }
+    const tick = Duration(microseconds: 1);
+    final deadline = scheduled.reduce((a, b) => a < b ? a : b);
+    await tester.pump(deadline - tick);
     expect(repo.calls, isEmpty);
-    final second = prefetcher.warm([chat('needl'), ...ids.skip(3).map(chat)]);
-    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(tick);
     expect(repo.calls, hasLength(2));
     final firstPair = List<String>.of(repo.calls);
     final duplicate = prefetcher.warm(firstPair.map(chat));

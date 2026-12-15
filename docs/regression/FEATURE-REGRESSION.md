@@ -26,7 +26,9 @@ The separate manifests contain 691 API and realtime cases, 31 MongoDB data cases
 
 Add each catalog case ID to one or more lists in [feature-registry.json](../../tests/functional-regression/feature-registry.json) and update the registry count when the catalog grows. When adding a feature, add its ID to the workflow dropdown in registry order. Regenerate the matrix with `node tests/functional-regression/scripts/feature-matrix.mjs` and run `npm test --prefix tests/functional-regression` and `npm run validate --prefix tests/functional-regression`.
 
-The catalog validation used by the existing full workflow checks the mapping, executor declarations, generated matrix and dropdown. The separate security workflows, full regression triggers and standalone sanity workflow retain their original entry points.
+The full regression workflow checks the mapping, executor declarations, generated matrix and dropdown. Pull requests and manual runs use the full regression scope. Relevant pushes to master run the dedicated Master smoke job with selected backend and Flutter cases and the push-routing unit tests. Its reports identify the smoke scope and its verdict applies to that selection.
+
+Select `video-calling` for registered call signaling, lifecycle and Flutter controls. The Flutter cases use mock WebRTC. Android call handling and paired audio and video need dedicated device qualification.
 
 ## Voice selections
 
