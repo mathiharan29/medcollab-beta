@@ -5847,6 +5847,40 @@
       "questionIds": [],
       "relatedSanityIds": [],
       "dependencies": []
+    },
+    {
+      "id": "FR-DM-10",
+      "module": "DM",
+      "moduleName": "Direct/group conversations",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Fail the first two Direct and Groups reads, recover with Retry, fail the next refresh and return from each detail route.",
+      "actions": "Fail the first two Direct and Groups reads, recover with Retry, fail the next refresh and return from each detail route.",
+      "expected": "Direct retries once after three seconds and Groups once after two. Manual Retry restores exact rows. A failed refresh keeps those rows with the tab-specific retry bar, including after returning from detail.",
+      "sourceReference": "v39 inbox recovery and reaction reconciliation: ",
+      "catalogLine": 677,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
+    },
+    {
+      "id": "FR-SOC-07",
+      "module": "SOC",
+      "moduleName": "Reactions/pins/read receipts",
+      "tier": "F",
+      "priority": "P1",
+      "coverage": "NEW",
+      "fixtureProfile": "F0",
+      "title": "Select two emoji reactions before acknowledgement, cancel and confirm removal of your reaction, then fail another add.",
+      "actions": "Select two emoji reactions before acknowledgement, cancel and confirm removal of your reaction, then fail another add.",
+      "expected": "The picker remains open until Done. Requests carry ordered explicit states. Cancellation leaves all reactions intact, removal preserves the other doctor's reaction, and a failed add rolls back with a transient error banner.",
+      "sourceReference": "v39 inbox recovery and reaction reconciliation: ",
+      "catalogLine": 678,
+      "questionIds": [],
+      "relatedSanityIds": [],
+      "dependencies": []
     }
   ]
 }

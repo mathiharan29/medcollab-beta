@@ -117,7 +117,8 @@
         "FR-AST-23",
         "FR-AST-25",
         "FR-OFF-07",
-        "FR-THR-07"
+        "FR-THR-07",
+        "FR-DM-10"
       ]
     },
     {
@@ -161,7 +162,9 @@
         "FR-NDL-26",
         "FR-NDL-54",
         "FR-NDL-55",
-        "FR-THR-06"
+        "FR-THR-06",
+        "FR-DM-10",
+        "FR-SOC-07"
       ]
     },
     {
@@ -450,7 +453,8 @@
         "FR-NDL-26",
         "FR-NDL-54",
         "FR-VCE-18",
-        "FR-MSG-14"
+        "FR-MSG-14",
+        "FR-SOC-07"
       ]
     },
     {
@@ -629,7 +633,8 @@
         "FR-HOF-23",
         "FR-AST-22",
         "FR-VCE-16",
-        "FR-OFF-07"
+        "FR-OFF-07",
+        "FR-DM-10"
       ]
     },
     {

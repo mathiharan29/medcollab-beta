@@ -669,3 +669,10 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 |---|---|---|---|---|
 | FR-NOT-07 | Mount Home and Alerts concurrently with mention, channel and handoff rows, then tap the filter pills and swipe between pages. | One shared first-page request. Each page shows its exact alert IDs. Filter selection tracks swipe and the pills have equal heights with centered labels. | F/P1 | NEW |
 | FR-THR-07 | Select a member in the real thread composer, send a reply, then remove that mention before sending a second reply. | Both requests use the correct thread root. The first reply includes only the selected member ID. The second omits the deleted mention. | F/P1 | NEW |
+
+### v39 inbox recovery and reaction reconciliation
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-DM-10 | Fail the first two Direct and Groups reads, recover with Retry, fail the next refresh and return from each detail route. | Direct retries once after three seconds and Groups once after two. Manual Retry restores exact rows. A failed refresh keeps those rows with the tab-specific retry bar, including after returning from detail. | F/P1 | NEW |
+| FR-SOC-07 | Select two emoji reactions before acknowledgement, cancel and confirm removal of your reaction, then fail another add. | The picker remains open until Done. Requests carry ordered explicit states. Cancellation leaves all reactions intact, removal preserves the other doctor's reaction, and a failed add rolls back with a transient error banner. | F/P1 | NEW |

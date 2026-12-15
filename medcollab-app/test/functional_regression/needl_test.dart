@@ -37,6 +37,7 @@ import 'package:medcollab_app/features/messages/data/repositories/thread_reposit
 import 'package:medcollab_app/features/messages/presentation/pages/start_dm_page.dart';
 import 'package:medcollab_app/features/messages/presentation/pages/channel_chat_page.dart';
 import 'package:medcollab_app/features/messages/presentation/pages/thread_page.dart';
+import 'package:medcollab_app/features/messages/presentation/widgets/message_widgets.dart';
 import 'package:medcollab_app/features/messages/presentation/widgets/needl_manage_sheets.dart';
 import 'package:medcollab_app/features/messages_hub/presentation/pages/messages_hub_page.dart';
 import 'package:medcollab_app/features/notifications/data/repositories/notification_repository.dart';
@@ -49,6 +50,7 @@ import 'package:medcollab_app/features/spaces/data/models/channel_model.dart';
 import 'package:medcollab_app/features/spaces/data/repositories/space_repository.dart';
 import 'package:medcollab_app/shared/presentation/widgets/app_avatar.dart';
 import 'package:medcollab_app/shared/presentation/widgets/dm_row.dart';
+import 'package:medcollab_app/shared/presentation/widgets/error_banner.dart';
 import 'fakes/chat_fakes.dart';
 
 Map<String, dynamic> user(String id) =>
@@ -445,6 +447,86 @@ void main() {
     expect(requests, hasLength(1));
   });
 
+  testWidgets('FR-DM-10 Direct and Groups retry once and keep the last good rows',
+      (t) async {
+    for (final (filter, endpoint, prefix, rowKey, emptyLabel, retryDelay) in [
+      ('Direct', '/channels/dm', 'dm', 'dm-pair-stale', 'No direct messages yet', 3),
+      ('Groups', '/spaces', 'groups', 'group-space-stale', 'No channels yet', 2),
+    ]) {
+      var attempt = 0;
+      var fail = true;
+      SharedFetch.invalidateAll();
+      transport.handler = (options) {
+        if (!options.path.endsWith(endpoint) || options.method != 'GET') return null;
+        attempt++;
+        if (fail) return reply({}, status: 503);
+        return filter == 'Direct'
+            ? reply({'channels': [
+                {...group('pair-stale', ['A', 'B']), 'isNeedl': false, 'name': 'Doctor B'},
+              ]})
+            : reply({'spaces': [{'_id': 'space-stale', 'name': 'Synthetic cached community'}]});
+      };
+      final router = await mount(t, const MessagesHubPage());
+      if (filter == 'Groups') {
+        await t.tap(find.text('Groups'));
+      }
+      await t.pumpAndSettle();
+      final retry = find.byKey(Key('$prefix-retry'));
+      final stale = find.byKey(Key('$prefix-stale-bar'));
+      final row = find.byKey(ValueKey(rowKey));
+      expect(attempt, 1, reason: filter);
+      expect(retry, findsOneWidget);
+      expect(find.text(emptyLabel), findsNothing);
+      await t.pump(Duration(milliseconds: retryDelay * 1000 - 800));
+      expect(attempt, 1, reason: '$filter must wait before retrying');
+      await t.pump(const Duration(milliseconds: 800));
+      await t.pumpAndSettle();
+      expect(attempt, 2, reason: '$filter retry timer should fire once');
+      await t.pump(Duration(seconds: retryDelay));
+      await t.pumpAndSettle();
+      expect(attempt, 2);
+
+      fail = false;
+      await t.tap(retry);
+      await t.pumpAndSettle();
+      expect(attempt, 3);
+      expect(row, findsOneWidget);
+      expect(retry, findsNothing);
+      expect(stale, findsNothing);
+
+      fail = true;
+      SharedFetch.invalidateAll();
+      HubRefreshSignal.ping('synthetic inbox refresh');
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 351));
+      await t.pumpAndSettle();
+      expect(attempt, 4);
+      expect(stale, findsOneWidget);
+      expect(find.descendant(of: stale, matching: find.text('Retry')), findsOneWidget);
+      expect(row, findsOneWidget);
+      expect(find.text(emptyLabel), findsNothing);
+
+      if (filter == 'Direct') {
+        await t.tap(row);
+        await t.pumpAndSettle();
+        expect(find.text('Opened pair-stale'), findsOneWidget);
+        router.pop();
+      } else {
+        await t.tap(row);
+        await t.pumpAndSettle();
+        final detail = find.byType(SpaceSubgroupsPage);
+        expect(detail, findsOneWidget);
+        expect(t.widget<SpaceSubgroupsPage>(detail).space.id, 'space-stale');
+        Navigator.of(t.element(detail)).pop();
+      }
+      await t.pumpAndSettle();
+      expect(row, findsOneWidget);
+      expect(stale, findsOneWidget);
+      expect(find.text(emptyLabel), findsNothing);
+      await t.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('FR-THR-07 the reply composer sends only still-selected mention IDs',
       (t) async {
     const channel = 'thread-channel';
@@ -503,6 +585,107 @@ void main() {
     expect(posts.last.data, {
       'type': 'text', 'content': {'text': 'Second reply after removing the mention'},
     });
+  });
+
+  testWidgets('FR-SOC-07 reaction picker serializes edits and rolls back a failed add',
+      (t) async {
+    const pray = '🙏';
+    const check = '✅';
+    final payloads = <Map<String, dynamic>>[];
+    final acknowledgements = <Completer<ResponseBody>>[];
+    final initial = {pray: ['B']};
+    List<Map<String, dynamic>> reactions(Map<String, List<String>> users) => [
+      for (final entry in users.entries) {'emoji': entry.key, 'userIds': entry.value},
+    ];
+    transport.handler = (options) {
+      if (options.path.endsWith('/channels/g1/messages') && options.method == 'GET') {
+        return reply({'messages': [{
+          '_id': 'm1', 'channelId': 'g1', 'senderId': user('B'), 'type': 'text',
+          'content': {'text': 'Synthetic reaction target'}, 'reactions': reactions(initial),
+          'createdAt': '2026-12-01T10:00:00Z',
+        }], 'hasMore': false});
+      }
+      if (options.path.endsWith('/channels/g1/messages/m1/react') && options.method == 'POST') {
+        payloads.add(Map<String, dynamic>.from(options.data as Map));
+        final ack = Completer<ResponseBody>();
+        acknowledgements.add(ack);
+        return ack.future;
+      }
+      return null;
+    };
+    final previousClock = reactionSheetClock;
+    reactionSheetClock = t.binding.clock.now;
+    addTearDown(() => reactionSheetClock = previousClock);
+    await mount(t, ChannelChatPage(channelId: 'g1', channel: ChannelModel.fromJson(group())));
+    await t.pumpAndSettle();
+    Finder chip(String emoji) => find.byKey(Key('reaction-m1-$emoji'));
+    Finder emoji(String value) => find.byKey(Key('emoji-$value'));
+    final done = find.byKey(const Key('emoji-done'));
+    Future<void> openPicker() async {
+      await t.longPress(find.text('Synthetic reaction target'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('More reactions'));
+      await t.pumpAndSettle();
+    }
+    void expectChip(String value, int count) => expect(
+        find.descendant(of: chip(value), matching: find.text('$value $count')), findsOneWidget);
+    void acknowledge(int index, Map<String, List<String>> users) =>
+        acknowledgements[index].complete(reply({'reactions': reactions(users)}));
+
+    expectChip(pray, 1);
+    await openPicker();
+    await t.tap(emoji(pray));
+    await t.pump();
+    await t.tap(emoji(check));
+    await t.pumpAndSettle();
+    expect(find.text('2 picked'), findsOneWidget);
+    expect(payloads, [{'emoji': pray, 'active': true}],
+        reason: 'Requests: ${transport.calls.map((r) => '${r.method} ${r.path}').join(', ')}');
+    await t.tap(done);
+    await t.pumpAndSettle();
+    expect(done, findsNothing);
+    expectChip(pray, 2);
+    expectChip(check, 1);
+    acknowledge(0, {pray: ['B', 'A']});
+    await t.pumpAndSettle();
+    expect(payloads, [{'emoji': pray, 'active': true}, {'emoji': check, 'active': true}]);
+    expectChip(check, 1);
+    acknowledge(1, {pray: ['B', 'A'], check: ['A']});
+    await t.pumpAndSettle();
+
+    final remove = find.byKey(const Key('reaction-remove-mine'));
+    await t.tap(chip(pray));
+    await t.pumpAndSettle();
+    expect(remove, findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(remove, findsNothing);
+    expect(payloads, hasLength(2));
+    expectChip(pray, 2);
+    await t.tap(chip(pray));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(remove);
+    await t.pumpAndSettle();
+    expect(payloads.last, {'emoji': pray, 'active': false});
+    acknowledge(2, {pray: ['B'], check: ['A']});
+    await t.pumpAndSettle();
+    expectChip(pray, 1);
+    expectChip(check, 1);
+
+    await t.tap(chip(pray));
+    await t.pumpAndSettle();
+    expect(payloads, hasLength(4));
+    expect(payloads.last, {'emoji': pray, 'active': true});
+    expectChip(pray, 2);
+    acknowledgements[3].complete(reply({}, status: 503));
+    await t.pumpAndSettle();
+    expectChip(pray, 1);
+    expectChip(check, 1);
+    expect(find.byType(ErrorBanner), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpAndSettle();
+    expect(find.byType(ErrorBanner), findsNothing);
   });
 
   testWidgets('FR-NDL-36 Needl tab excludes pair notes and space channels',

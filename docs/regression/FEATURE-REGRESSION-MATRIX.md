@@ -10,8 +10,8 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Authentication and sessions (`authentication`) | 20 | 5 | 0 | 4 | 29 |
 | Profiles and preferences (`profile`) | 11 | 3 | 0 | 0 | 14 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
-| Direct messaging and consent (`direct-messaging`) | 27 | 9 | 0 | 1 | 37 |
-| Group and channel messaging (`group-messaging`) | 36 | 2 | 0 | 0 | 38 |
+| Direct messaging and consent (`direct-messaging`) | 27 | 10 | 0 | 1 | 38 |
+| Group and channel messaging (`group-messaging`) | 36 | 4 | 0 | 0 | 40 |
 | Voice messaging (`voice-messaging`) | 6 | 14 | 0 | 1 | 21 |
 | Voice assistant (`voice-assistant`) | 2 | 31 | 0 | 1 | 34 |
 | Voice Assistant — Live Audio (`voice-assistant-live-audio`) | 0 | 0 | 0 | 3 | 3 |
@@ -20,19 +20,19 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Handoffs (`handoff`) | 24 | 15 | 0 | 2 | 41 |
 | Handoff Voice (`handoff-voice`) | 3 | 11 | 0 | 1 | 15 |
 | Needl (`needl`) | 48 | 33 | 0 | 0 | 81 |
-| Threads and message actions (`message-actions`) | 29 | 6 | 0 | 0 | 35 |
+| Threads and message actions (`message-actions`) | 29 | 7 | 0 | 0 | 36 |
 | Media sharing (`media-sharing`) | 18 | 5 | 0 | 1 | 24 |
 | Notifications (`notifications`) | 22 | 5 | 0 | 3 | 30 |
 | Workspaces and invitations (`workspaces`) | 23 | 1 | 0 | 1 | 25 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
 | Navigation and home (`navigation`) | 0 | 17 | 0 | 5 | 22 |
-| Offline and recovery (`offline-recovery`) | 8 | 17 | 0 | 3 | 28 |
+| Offline and recovery (`offline-recovery`) | 8 | 18 | 0 | 3 | 29 |
 | Saved items and sharing links (`saved-and-shared`) | 2 | 9 | 0 | 1 | 12 |
 | Realtime and availability (`realtime`) | 19 | 9 | 0 | 1 | 29 |
 | Support and platform operations (`support-and-ops`) | 8 | 1 | 0 | 0 | 9 |
 | Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
 
-The catalog has **334 unique cases** and **615 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **336 unique cases** and **620 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -376,3 +376,5 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | message-actions, media-sharing | `FR-MSG-14` | Forward synthetic text, photo, document and audio across two normal chats, replay each key, and try removed or inaccessible sources. | Backend | [messages.mjs](../../tests/functional-regression/suites/messages.mjs) |
 | notifications | `FR-NOT-07` | Mount Home and Alerts concurrently with mention, channel and handoff rows, then tap the filter pills and swipe between pages. | Flutter | [needl_test.dart](../../medcollab-app/test/functional_regression/needl_test.dart) |
 | direct-messaging, notifications | `FR-THR-07` | Select a member in the real thread composer, send a reply, then remove that mention before sending a second reply. | Flutter | [needl_test.dart](../../medcollab-app/test/functional_regression/needl_test.dart) |
+| direct-messaging, group-messaging, offline-recovery | `FR-DM-10` | Fail the first two Direct and Groups reads, recover with Retry, fail the next refresh and return from each detail route. | Flutter | [needl_test.dart](../../medcollab-app/test/functional_regression/needl_test.dart) |
+| group-messaging, message-actions | `FR-SOC-07` | Select two emoji reactions before acknowledgement, cancel and confirm removal of your reaction, then fail another add. | Flutter | [needl_test.dart](../../medcollab-app/test/functional_regression/needl_test.dart) |
