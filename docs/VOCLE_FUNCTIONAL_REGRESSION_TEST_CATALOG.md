@@ -684,3 +684,18 @@ Sources: VoiceCommandParser, VoiceBotCubit, VoiceBotPanel, AuthInterceptor and t
 | FR-CALL-01 | Start, answer and end a synthetic one-to-one voice call while relaying an offer, answer and ICE candidate. | Exactly one persisted call moves from ringing to active to ended. Only the counterpart receives each signal. Both receive one terminal event and the same duration. The matching timeline line exists and no call remains live. | B/P0 | NEW |
 | FR-CALL-03 | Decline, cancel and let synthetic calls time out with two configured callee devices. | Each call has one correct terminal event and timeline line. Only missed outcomes create a missed-call alert. Each callee token receives one cancellation. Further accepts report the call ended. | B/P0 | NEW |
 | FR-CALL-06 | Answer the same synthetic video call from two connected callee sockets concurrently. | Exactly one answer succeeds and one active record persists. The caller receives one acceptance and both callee sockets receive the answered event. | B/P0 | NEW |
+
+### v39 busy calls, relay discovery and call push delivery
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-CALL-05 | Keep one synthetic call active while its caller tries a second call and a third doctor calls the engaged callee. | The second attempt from the caller creates no call. The busy callee produces one missed call and timeline row without ringing again. The original remains active and a later invite succeeds after it ends. | B/P0 | NEW |
+| FR-CALL-07 | Fetch ICE configuration as a signed-in doctor before and after configuring a synthetic relay provider. | Anonymous requests are denied. STUN is present by default. Successful relay credentials append to STUN. Failed requests fall back to static TURN or STUN. The provider credential stays server-side. | B/P0 | NEW |
+| FR-CALL-22 | Start and accept a synthetic incoming call with one failing provider token, then repeat with no callee tokens. | Each token gets one high-priority incoming payload with the default TTL, correct expiry and caller IDs, plus one cancellation. Provider failure or absent tokens preserve socket outcomes. | B/P1 | NEW |
+
+### v39 invite eligibility and disconnect grace
+
+| ID | Actions | Expected result | Tier/priority | Classification |
+|---|---|---|---|---|
+| FR-CALL-04 | Attempt call invitations from unsupported or unavailable synthetic chats and accounts. | Malformed input, unavailable recipients and ineligible or blocked chats return the corresponding refusal. No call record, ring event or push is created. | B/P0 | NEW |
+| FR-CALL-08 | Drop one caller socket, reconnect before grace, then lose all connections during active and ringing calls. | A surviving or recovered socket preserves the call. Losing the last active participant ends it. Losing the ringing caller cancels it. Losing the callee preserves ringing until timeout and later calls can start. | B/P0 | NEW |

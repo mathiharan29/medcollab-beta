@@ -10,7 +10,7 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Authentication and sessions (`authentication`) | 20 | 5 | 0 | 4 | 29 |
 | Profiles and preferences (`profile`) | 11 | 3 | 0 | 0 | 14 |
 | Contact discovery (`contact-discovery`) | 7 | 8 | 0 | 0 | 15 |
-| Direct messaging and consent (`direct-messaging`) | 29 | 10 | 0 | 1 | 40 |
+| Direct messaging and consent (`direct-messaging`) | 31 | 10 | 0 | 1 | 42 |
 | Group and channel messaging (`group-messaging`) | 36 | 4 | 0 | 0 | 40 |
 | Voice messaging (`voice-messaging`) | 6 | 14 | 0 | 1 | 21 |
 | Voice assistant (`voice-assistant`) | 2 | 31 | 0 | 1 | 34 |
@@ -22,18 +22,18 @@ To regenerate this file after updating the registry, run `node tests/functional-
 | Needl (`needl`) | 48 | 33 | 0 | 0 | 81 |
 | Threads and message actions (`message-actions`) | 29 | 7 | 0 | 0 | 36 |
 | Media sharing (`media-sharing`) | 18 | 5 | 0 | 1 | 24 |
-| Notifications (`notifications`) | 23 | 5 | 0 | 3 | 31 |
+| Notifications (`notifications`) | 24 | 5 | 0 | 3 | 32 |
 | Workspaces and invitations (`workspaces`) | 23 | 1 | 0 | 1 | 25 |
 | Search (`search`) | 8 | 6 | 0 | 0 | 14 |
 | Navigation and home (`navigation`) | 0 | 17 | 0 | 5 | 22 |
 | Offline and recovery (`offline-recovery`) | 8 | 18 | 0 | 3 | 29 |
 | Saved items and sharing links (`saved-and-shared`) | 2 | 9 | 0 | 1 | 12 |
-| Realtime and availability (`realtime`) | 22 | 9 | 0 | 1 | 32 |
+| Realtime and availability (`realtime`) | 25 | 9 | 0 | 1 | 35 |
 | Support and platform operations (`support-and-ops`) | 8 | 1 | 0 | 0 | 9 |
-| Access and privacy (`access-and-privacy`) | 47 | 3 | 0 | 1 | 51 |
-| Video Calling (`video-calling`) | 3 | 0 | 0 | 0 | 3 |
+| Access and privacy (`access-and-privacy`) | 48 | 3 | 0 | 1 | 52 |
+| Video Calling (`video-calling`) | 8 | 0 | 0 | 0 | 8 |
 
-The catalog has **339 unique cases** and **629 feature assignments**. A test with several tags counts once in each feature and once in `all`.
+The catalog has **344 unique cases** and **641 feature assignments**. A test with several tags counts once in each feature and once in `all`.
 
 The Security column counts dedicated security-suite IDs. The separate API and realtime, MongoDB, offline media and Cloudinary inventories use their existing workflows. Access and privacy checks inside this functional catalog keep their backend, Flutter or Android layer.
 
@@ -382,3 +382,8 @@ See the [voice coverage audit](VOICE-COVERAGE-AUDIT.md) for the baseline evidenc
 | direct-messaging, realtime, video-calling | `FR-CALL-01` | Start, answer and end a synthetic one-to-one voice call while relaying an offer, answer and ICE candidate. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
 | notifications, realtime, video-calling | `FR-CALL-03` | Decline, cancel and let synthetic calls time out with two configured callee devices. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
 | direct-messaging, realtime, video-calling | `FR-CALL-06` | Answer the same synthetic video call from two connected callee sockets concurrently. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
+| direct-messaging, realtime, video-calling | `FR-CALL-05` | Keep one synthetic call active while its caller tries a second call and a third doctor calls the engaged callee. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
+| video-calling | `FR-CALL-07` | Fetch ICE configuration as a signed-in doctor before and after configuring a synthetic relay provider. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
+| notifications, realtime, video-calling | `FR-CALL-22` | Start and accept a synthetic incoming call with one failing provider token, then repeat with no callee tokens. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
+| direct-messaging, access-and-privacy, video-calling | `FR-CALL-04` | Attempt call invitations from unsupported or unavailable synthetic chats and accounts. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |
+| realtime, video-calling | `FR-CALL-08` | Drop one caller socket, reconnect before grace, then lose all connections during active and ringing calls. | Backend | [calls.mjs](../../tests/functional-regression/suites/calls.mjs) |

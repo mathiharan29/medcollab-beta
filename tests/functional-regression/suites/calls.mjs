@@ -43,11 +43,12 @@ function eventsFor(peer, name, callId) {
   return peer.events.filter((event) => event.name === `call:${name}` && event.payload?.callId === callId);
 }
 
-async function invite(a, b, channelId, kind = 'audio') {
+async function invite(a, b, channelId, kind = 'audio', expectedRingMs = ringMs) {
   const incoming = waitFor(b.socket, 'call:incoming');
   const [ack, ring] = await Promise.all([control(a.socket, 'invite', { channelId, kind }), incoming]);
   assert.equal(ack.ok, true);
-  assert.equal(ack.ringMs, ringMs);
+  assert.equal(ack.ringMs, expectedRingMs);
+  assert.equal(ring.ringMs, expectedRingMs);
   assert.deepEqual(
     [ring.callId, ring.channelId, ring.callerId, ring.calleeId, ring.kind, ring.status, ring.from.id],
     [ack.callId, channelId, a.userId, b.userId, kind, 'ringing', a.userId],
@@ -240,6 +241,236 @@ const cases = [{
       assert.equal((await control(b1.socket, 'accept', { callId: call })).code, 'gone');
       assert.equal((await control(a.socket, 'end', { callId: call })).ok, true);
       assert.equal(eventsFor(a, 'accepted', call).length, 1);
+    });
+  },
+}, {
+  id: 'FR-CALL-04', module: 'CALL', fakeFirebase: true,
+  run: async (context) => {
+    const { db, request, inbox, restartBackend } = context;
+    await restartBackend({ CALL_RING_MS: String(ringMs) });
+    await withPeers(context, ['A', 'B', 'C'], async ([a, b, c]) => {
+      const direct = await createDm(request, a, b);
+      await createDm(request, a, c);
+      const group = (await request('/api/channels/dm/group', {
+        method: 'POST', token: a.token, body: { userIds: [b.userId, c.userId] },
+      })).data.channel;
+      const space = await request('/api/spaces', {
+        method: 'POST', token: a.token, body: { name: 'Synthetic Call Space', type: 'department' }, expectedStatus: 201,
+      });
+      const general = space.data.channels.find((channel) => channel.name === 'general')._id;
+      const update = (collection, key, value) => db((connection) =>
+        connection.collection(collection).updateOne({ _id: new connection.base.Types.ObjectId(key) }, { $set: value }));
+      await update('users', b.userId, { fcmTokens: ['synthetic-refusal-token'] });
+      const expectRejection = async (peer, channelId, code, kind = 'audio') => {
+        const ack = await control(peer.socket, 'invite', { channelId, kind });
+        assert.deepEqual([ack.ok, ack.code], [false, code]);
+        assert.equal(ack.callId, undefined);
+      };
+      await expectRejection(a, 'malformed-chat', 'bad_request');
+      await expectRejection(a, direct, 'bad_request', 'unsupported-kind');
+      await expectRejection(c, direct, 'forbidden');
+      await expectRejection(a, general, 'forbidden');
+      await expectRejection(a, group._id, 'unsupported');
+      await update('channels', direct, { isArchived: true });
+      await expectRejection(a, direct, 'forbidden');
+      await update('channels', direct, { isArchived: false });
+      await update('users', b.userId, { isActive: false });
+      await expectRejection(a, direct, 'unavailable');
+      await update('users', b.userId, { isActive: true });
+      await db(async (connection) => {
+        const id = (value) => new connection.base.Types.ObjectId(value);
+        const match = { fromUserId: id(a.userId), toUserId: id(b.userId) };
+        const change = await connection.collection('messagerequests').updateOne(match, { $set: { status: 'blocked' } });
+        assert.equal(change.modifiedCount, 1);
+      });
+      await expectRejection(a, direct, 'forbidden');
+      assert.deepEqual(await rows(db, 'calls', () => ({})), []);
+      for (const peer of [a, b, c]) {
+        assert.deepEqual(peer.events.filter((event) => event.name === 'call:incoming'), []);
+      }
+      await assert.rejects(readFile(join(inbox, 'fcm-capture.ndjson')), { code: 'ENOENT' });
+    });
+  },
+}, {
+  id: 'FR-CALL-05', module: 'CALL',
+  run: async (context) => {
+    const { db, restartBackend, request } = context;
+    await restartBackend({ CALL_RING_MS: String(ringMs) });
+    await withPeers(context, ['A', 'B', 'C'], async ([a, b, c]) => {
+      const ab = await createDm(request, a, b);
+      const cb = await createDm(request, c, b);
+      const ac = await createDm(request, a, c);
+      const first = await invite(a, b, ab);
+      const busyIds = [];
+      for (const [index, status] of ['ringing', 'active'].entries()) {
+        if (status === 'active') assert.equal((await control(b.socket, 'accept', { callId: first })).ok, true);
+        const self = await control(a.socket, 'invite', { channelId: ac, kind: 'audio' });
+        assert.deepEqual([self.ok, self.code], [false, 'busy_self']);
+        assert.deepEqual(await rows(db, 'calls', (id) => ({ channelId: id(ac) })), []);
+        const busy = await control(c.socket, 'invite', { channelId: cb, kind: 'audio' });
+        assert.deepEqual([busy.ok, busy.code], [false, 'busy']);
+        const records = await rows(db, 'calls', (id) => ({ channelId: id(cb) }));
+        assert.equal(records.length, index + 1);
+        const missed = records.at(-1);
+        assert.deepEqual([missed.status, missed.durationSec, missed.answeredAt], ['missed', 0, null]);
+        const busyId = String(missed._id);
+        busyIds.push(busyId);
+        const lines = await rows(db, 'messages', (id) => ({
+          channelId: id(cb), type: 'system', 'content.systemEvent': 'call_missed',
+        }));
+        assert.deepEqual(lines.map((line) => line.content.text), Array(index + 1).fill('📞 Missed voice call'));
+        assert.equal(eventsFor(b, 'incoming', busyId).length, 0);
+        const original = (await request(`/api/calls/${first}`, { token: b.token })).data.call;
+        assert.deepEqual([original.live, original.status, original.channelId], [true, status, ab]);
+      }
+
+      assert.equal((await control(a.socket, 'end', { callId: first })).ok, true);
+      const again = await invite(c, b, cb);
+      assert.ok(!busyIds.includes(again));
+      assert.equal((await control(c.socket, 'cancel', { callId: again })).ok, true);
+    });
+  },
+}, {
+  id: 'FR-CALL-07', module: 'CALL',
+  run: async ({ request, identity, inbox, restartBackend }) => {
+    const a = await identity('A');
+    const path = '/api/calls/ice-servers';
+    await request(path, { expectedStatus: 401 });
+    const read = async () => (await request(path, { token: a.token })).data;
+    const base = await read();
+    assert.equal(base.turn, false);
+    assert.ok(base.iceServers.some((entry) => entry.urls.some((url) => url.startsWith('stun:'))));
+    assert.equal(base.iceServers.flatMap((entry) => entry.urls).some((url) => url.startsWith('turn:')), false);
+    const relay = { urls: ['turn:relay.example.invalid:3478'], username: 'synthetic-client', credential: 'synthetic-time-limited' };
+    const staticRelay = { urls: ['turn:static.example.invalid:3478'], username: 'synthetic-static', credential: 'synthetic-static-password' };
+    const apiToken = 'synthetic-turn-provider-key';
+    const provider = {
+      CLOUDFLARE_TURN_KEY_ID: 'synthetic-turn-key',
+      CLOUDFLARE_TURN_API_TOKEN: apiToken,
+    };
+    const setMode = (mode, iceServers = []) =>
+      writeFile(join(inbox, 'turn-response.json'), JSON.stringify({ mode, iceServers }));
+    await setMode('success', [relay]);
+    await restartBackend({
+      ...provider, TURN_URLS: staticRelay.urls.join(','),
+      TURN_USERNAME: staticRelay.username, TURN_CREDENTIAL: staticRelay.credential,
+    });
+    const providerResult = await read();
+    assert.deepEqual(providerResult, { iceServers: [...base.iceServers, relay], turn: true });
+    await setMode('reject');
+    const fallback = await read();
+    assert.deepEqual(fallback, { iceServers: [...base.iceServers, staticRelay], turn: true });
+    await setMode('transport-error');
+    await restartBackend(provider);
+    const stunOnly = await read();
+    assert.deepEqual(stunOnly, base);
+    assert.ok(!JSON.stringify([providerResult, fallback, stunOnly]).includes(apiToken));
+    const captured = (await readFile(join(inbox, 'turn-capture.ndjson'), 'utf8'))
+      .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.deepEqual(captured, Array.from({ length: 3 }, () => ({ method: 'POST', ttl: 21600 })));
+  },
+}, {
+  id: 'FR-CALL-08', module: 'CALL',
+  run: async (context) => {
+    const { db, request, restartBackend } = context;
+    const grace = 1000;
+    await restartBackend({ CALL_RING_MS: String(ringMs), CALL_DISCONNECT_GRACE_MS: String(grace) });
+    await withPeers(context, ['A', 'A', 'B'], async ([a1, a2, b], connect) => {
+      const channel = await createDm(request, a1, b);
+      const active = await invite(a1, b, channel);
+      assert.equal((await control(b.socket, 'accept', { callId: active })).ok, true);
+      const read = async (callId) => (await request(`/api/calls/${callId}`, { token: b.token })).data.call;
+      a1.socket.disconnect();
+      await delay(grace + 200);
+      assert.deepEqual([(await read(active)).live, (await read(active)).status], [true, 'active']);
+      a2.socket.disconnect();
+      const recovered = await connect(a1);
+      await delay(grace + 200);
+      assert.deepEqual([(await read(active)).live, (await read(active)).status], [true, 'active']);
+      const failed = waitFor(b.socket, 'call:ended', matching(active));
+      recovered.socket.disconnect();
+      const lost = await failed;
+      assert.deepEqual([lost.status, lost.reason], ['ended', 'failed']);
+      assert.equal((await read(active)).live, false);
+
+      const a = await connect(a1);
+      const ringing = await invite(a, b, channel);
+      const cancelled = waitFor(b.socket, 'call:ended', matching(ringing));
+      a.socket.disconnect();
+      const cancel = await cancelled;
+      assert.deepEqual([cancel.status, cancel.reason], ['missed', 'cancelled']);
+      assert.equal((await read(ringing)).live, false);
+
+      const nextA = await connect(a1);
+      const offline = await invite(nextA, b, channel);
+      const noAnswer = waitFor(nextA.socket, 'call:ended', matching(offline));
+      b.socket.disconnect();
+      await delay(grace + 150);
+      const inGrace = await read(offline);
+      assert.deepEqual([inGrace.live, inGrace.status], [true, 'ringing']);
+      const timedOut = await noAnswer;
+      assert.deepEqual([timedOut.status, timedOut.reason], ['missed', 'no_answer']);
+      assert.equal((await read(offline)).live, false);
+      const nextB = await connect(b);
+      const final = await invite(nextA, nextB, channel);
+      assert.equal((await control(nextA.socket, 'cancel', { callId: final })).ok, true);
+      assert.equal((await read(final)).live, false);
+      const allCalls = await rows(db, 'calls', (id) => ({ channelId: id(channel) }));
+      assert.deepEqual(allCalls.map((item) => item.status), ['ended', 'missed', 'missed', 'missed']);
+    });
+  },
+}, {
+  id: 'FR-CALL-22', module: 'CALL', fakeFirebase: true, fakeClock: true,
+  run: async (context) => {
+    const { db, inbox } = context;
+    const now = '2026-12-14T12:00:00.000Z';
+    await writeFile(join(inbox, 'clock-01.json'), JSON.stringify({ iso: now }));
+    await withPeers(context, ['A', 'B'], async ([a, b]) => {
+      const channel = await createDm(context.request, a, b);
+      const tokens = ['synthetic-call-phone', 'synthetic-call-tablet'];
+      const setTokens = (fcmTokens) => db((connection) => connection.collection('users')
+        .updateOne({ _id: new connection.base.Types.ObjectId(b.userId) }, { $set: { fcmTokens } }));
+      await setTokens(tokens);
+      const modes = { [tokens[1]]: 'temporary' };
+      await writeFile(join(inbox, 'fcm-modes.json'), JSON.stringify(modes));
+      const defaultRingMs = 45000;
+      const callId = await invite(a, b, channel, 'video', defaultRingMs);
+      const capture = async () => (await readFile(join(inbox, 'fcm-capture.ndjson'), 'utf8'))
+        .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+      const callsByType = async (id, type) => (await capture()).filter(({ message }) =>
+        message.data.callId === id && message.data.type === type);
+      const incoming = await callsByType(callId, 'call_incoming');
+      assert.deepEqual(incoming.map(({ message }) => message.token).sort(), [...tokens].sort());
+      for (const { mode, message } of incoming) {
+        assert.equal(mode, modes[message.token] ?? 'success');
+        assert.deepEqual(message.android, { priority: 'high', ttl: defaultRingMs });
+        assert.deepEqual(Object.keys(message.data).sort(), [
+          'type', 'callId', 'channelId', 'kind', 'callerId', 'callerName', 'callerAvatarUrl', 'title', 'body', 'expiresAt',
+        ].sort());
+        assert.deepEqual(
+          [message.data.callerId, message.data.callerName, message.data.channelId, message.data.kind, message.data.expiresAt],
+          [a.userId, 'Dr Synthetic A', channel, 'video', String(Date.parse(now) + defaultRingMs)],
+        );
+        assert.equal(message.apns.headers['apns-expiration'], String((Date.parse(now) + defaultRingMs) / 1000));
+      }
+      const [accepted, event] = await Promise.all([
+        control(b.socket, 'accept', { callId }),
+        waitFor(a.socket, 'call:accepted', matching(callId)),
+      ]);
+      assert.equal(accepted.ok, true);
+      assert.equal(event.status, 'active');
+      const cancels = await callsByType(callId, 'call_cancelled');
+      assert.deepEqual(cancels.map(({ message }) => message.token).sort(), [...tokens].sort());
+      assert.ok(cancels.every(({ message }) => message.android.ttl === 60000));
+      assert.equal((await control(b.socket, 'end', { callId })).ok, true);
+
+      await setTokens([]);
+      const noToken = await invite(a, b, channel, 'audio', defaultRingMs);
+      assert.equal((await control(b.socket, 'accept', { callId: noToken })).ok, true);
+      assert.equal((await control(a.socket, 'end', { callId: noToken })).ok, true);
+      assert.equal((await capture()).filter(({ message }) => message.data.callId === noToken).length, 0);
+      assert.equal(eventsFor(b, 'incoming', noToken).length, 1);
+      assert.equal(eventsFor(a, 'accepted', noToken).length, 1);
     });
   },
 }];

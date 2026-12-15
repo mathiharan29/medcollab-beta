@@ -120,7 +120,9 @@
         "FR-THR-07",
         "FR-DM-10",
         "FR-CALL-01",
-        "FR-CALL-06"
+        "FR-CALL-06",
+        "FR-CALL-05",
+        "FR-CALL-04"
       ]
     },
     {
@@ -526,7 +528,8 @@
         "FR-NOT-08",
         "FR-NOT-07",
         "FR-THR-07",
-        "FR-CALL-03"
+        "FR-CALL-03",
+        "FR-CALL-22"
       ]
     },
     {
@@ -696,7 +699,10 @@
         "FR-VCE-17",
         "FR-CALL-01",
         "FR-CALL-03",
-        "FR-CALL-06"
+        "FR-CALL-06",
+        "FR-CALL-05",
+        "FR-CALL-22",
+        "FR-CALL-08"
       ]
     },
     {
@@ -768,7 +774,8 @@
         "FR-HOF-14",
         "FR-AST-02",
         "FR-AST-23",
-        "FR-AST-24"
+        "FR-AST-24",
+        "FR-CALL-04"
       ]
     },
     {
@@ -777,7 +784,12 @@
       "caseIds": [
         "FR-CALL-01",
         "FR-CALL-03",
-        "FR-CALL-06"
+        "FR-CALL-06",
+        "FR-CALL-05",
+        "FR-CALL-07",
+        "FR-CALL-22",
+        "FR-CALL-04",
+        "FR-CALL-08"
       ]
     }
   ]

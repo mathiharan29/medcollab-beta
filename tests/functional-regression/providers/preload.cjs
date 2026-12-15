@@ -10,6 +10,18 @@ if (!backendRoot || !inbox) throw new Error('Provider fake requires isolated bac
 mkdirSync(inbox, { recursive: true });
 const nativeFetch = global.fetch;
 global.fetch = async (url, options) => {
+  if (typeof url === 'string' && url.startsWith('https://rtc.live.cloudflare.com/')) {
+    if (url !== 'https://rtc.live.cloudflare.com/v1/turn/keys/synthetic-turn-key/credentials/generate-ice-servers') {
+      throw new Error('Unexpected TURN fixture URL');
+    }
+    const { mode, iceServers } = JSON.parse(readFileSync(join(inbox, 'turn-response.json'), 'utf8'));
+    const body = JSON.parse(options.body);
+    appendFileSync(join(inbox, 'turn-capture.ndjson'),
+      `${JSON.stringify({ method: options.method, ttl: body.ttl })}\n`, { mode: 0o600 });
+    if (mode === 'success') return Response.json({ iceServers });
+    if (mode === 'reject') return new Response(null, { status: 503 });
+    throw new Error('Synthetic TURN transport error');
+  }
   if (url !== 'https://api.resend.com/emails') return nativeFetch(url, options);
   let mode = 'success';
   try { mode = JSON.parse(readFileSync(join(inbox, 'resend-mode.json'), 'utf8')).mode; }
