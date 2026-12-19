@@ -1,6 +1,7 @@
 import { catalogCounts } from './catalog-contract.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { catalogCases, completeBackendSuccess, environmentContractVersion, selectBackend, statuses, suiteFiles, upstreamRef, upstreamRepository, validateResultSet } from './ci-contracts.mjs';
@@ -56,6 +57,13 @@ test('full success requires exact IDs, status, source and cleanup', () => {
 });
 
 test('master smoke uses exact selected cases and a separate verified verdict', () => {
+  const workflow = readFileSync(new URL('../../../.github/workflows/vocle-functional-regression.yml', import.meta.url), 'utf8');
+  const smokeJob = workflow.split(/^  master-smoke:\r?$/m).at(1);
+  assert.ok(smokeJob);
+  const [jobConfig, steps] = smokeJob.split(/^    steps:\r?$/m);
+  assert.doesNotMatch(jobConfig, /\$\{\{\s*runner\./);
+  const setup = steps.indexOf('VOCLE_FEATURE_OUTPUT=$RUNNER_TEMP/vocle-master-smoke');
+  assert.ok(setup >= 0 && setup < steps.indexOf('Verify exact master commit and smoke scope'));
   const selection = selectMasterSmoke(cases);
   const backendIds = selection.filter((row) => row.tier === 'B').map((row) => row.id);
   const flutterIds = selection.filter((row) => row.tier === 'F').map((row) => row.id);

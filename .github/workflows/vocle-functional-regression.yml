@@ -474,7 +474,6 @@ jobs:
       NODE_IMAGE: node:22.20.0-bookworm@sha256:915acd9e9b885ead0c620e27e37c81b74c226e0e1c8177f37a60217b6eabb0d7
       VOCLE_FEATURE: master-smoke
       VOCLE_SCOPE: backend-master-smoke
-      VOCLE_FEATURE_OUTPUT: ${{ runner.temp }}/vocle-master-smoke
       VOCLE_TARGET_KIND: commit
       VOCLE_TARGET_SHA: ${{ github.sha }}
       VOCLE_HARNESS_SHA: ${{ github.sha }}
@@ -487,6 +486,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Set smoke output directory
+        run: echo "VOCLE_FEATURE_OUTPUT=$RUNNER_TEMP/vocle-master-smoke" >> "$GITHUB_ENV"
       - id: target
         name: Verify exact master commit and smoke scope
         run: |
